@@ -425,13 +425,14 @@ Se mantienen sin cambios la seudonimización (regla 1), el lenguaje no clínico 
 | E2-04 | Escala de dificultad sin tope y etapas | E2-01 |
 | E2-05 | Perfil de ritmo | E2-04 |
 | E2-06 | Desbloqueo de juegos por nivel | E2-04 |
-| E2-07 | Agente que propone sesiones, validado por el motor | E2-04, E2-05, E2-06 |
+| E2-12 | Puntaje parcial según qué tan cerca estuvo la respuesta | E2-01 |
+| E2-07 | Agente que propone sesiones, validado por el motor | E2-04, E2-05, E2-06, E2-12 |
 | E2-08 | Meta diaria a elección y comodín de racha | E2-01 |
 | E2-09 | Misiones semanales | E2-07 |
 | E2-10 | Ranking semanal por ligas y grupos | E2-02, E2-08 |
 | E2-11 | Modificadores y formatos de nivel (espejo, contrarreloj, desafío de etapa) | E2-04 |
 
-Orden propuesto: E2-01 → E2-02 → E2-03 → E2-04 → E2-05 → E2-06 → E2-07, y después E2-08 a E2-11 según lo que priorice Wanda. E2-04 no depende de los roles, así que se puede adelantar si conviene. Los juegos nuevos entran como filas de catálogo (regla 4) cuando el front tenga su componente.
+Orden propuesto: E2-01 → E2-02 → E2-03 → E2-04 → E2-05 → E2-06 → E2-12 → E2-07, y después E2-08 a E2-11 según lo que priorice Wanda. E2-04 no depende de los roles, así que se puede adelantar si conviene. Los juegos nuevos entran como filas de catálogo (regla 4) cuando el front tenga su componente.
 
 ### 11.3 Detalle por ticket
 
@@ -476,8 +477,16 @@ Decidido con Wanda (12/12/2026): el supervisado no se arma la cuenta solo, siemp
 - El supervisado desbloquea por sesiones completadas y no por desempeño, y el supervisor puede desbloquear a mano (`MANUAL`). Eso se implementa con el detalle por tipo de usuario; la tabla ya lo contempla.
 - Endpoints para ver los desbloqueos y elegir entre 2, primero en `openapi.yaml`.
 
+#### E2-12 Puntaje parcial según qué tan cerca estuvo la respuesta
+Pedido de Wanda (12/12/2026): el ajuste de nivel no tiene que mirar solo si la respuesta fue correcta o incorrecta, sino qué tan cerca estuvo. Con la secuencia `123456`, contestar `123856` (un solo elemento cambiado) está mucho más cerca que `231987`, y `123567` (se saltó un elemento) también está cerca, aunque casi todas las posiciones queden corridas.
+- Hoy el cliente ya manda `accuracy` de 0 a 1, pero en Secuencia inversa se calcula por posición exacta: `123567` contra `123456` da 3/6, igual que errar la mitad. Eso castiga de más una sola omisión.
+- Se define, por tipo de juego, una medida de cercanía documentada en `docs/contenido.md`. Para secuencias, distancia de edición (Levenshtein): `accuracy = 1 − distancia / largo`. Así `123856` da 0,83, `123567` da 0,67 y `231987` da 0,17.
+- Además de la cercanía, el intento informa en `metrics` el tipo de error (por ejemplo `substitutions`, `omissions`, `insertions`, `transpositions`), para que el motor y el agente distingan "se confundió un número" de "perdió el orden".
+- Lo calcula el front, que es quien genera los estímulos con el `seed` (sección 1). El back valida rangos y forma de `metrics` por tipo de juego y los usa en el motor (umbrales en `mentia.engine.*`) y, con E2-07, en el resumen que recibe el agente.
+- `openapi.yaml`: documentar las claves de `metrics` por tipo de juego. Coordinar con el front antes de implementarlo.
+
 #### E2-07 Agente que propone sesiones
-- Al completar una sesión, un listener arma un resumen sin datos personales (precisión, tiempos, errores por tipo, nivel y ritmo por área, juegos desbloqueados, racha) y le pide al agente la próxima sesión. Corre fuera del request, nunca durante una sesión.
+- Al completar una sesión, un listener arma un resumen sin datos personales (precisión, cercanía de las respuestas y tipo de error de E2-12, tiempos, nivel y ritmo por área, juegos desbloqueados, racha) y le pide al agente la próxima sesión. Corre fuera del request, nunca durante una sesión.
 - La propuesta es un JSON con forma fija: juegos, cambio de nivel por área, ritmo, modificador y contenido. Se guarda como pendiente para la próxima sesión.
 - `ProposalValidator` (en `engine/`) la revisa con límites en `mentia.engine.agent.*`: salto máximo de nivel por sesión, rango de ritmo del rol, solo juegos desbloqueados, duración pedida y lo que fije el supervisor. Lo que no pasa se descarta entero, no se corrige a medias.
 - `POST /sessions` usa la propuesta válida si existe y no está vencida. Si no, el motor arma la sesión como hoy. El `rationale` dice si la sesión salió del agente o del motor.
