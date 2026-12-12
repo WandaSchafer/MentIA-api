@@ -408,7 +408,7 @@ Cómo se trabaja: un ticket por vez, en PR chicos contra `dev`, y nada se mergea
 |---|---|---|
 | IA y dificultad | La IA nunca decide dificultad, nivel ni ejercicios | El agente propone la próxima sesión y el motor la valida; si falla, el motor la arma solo (regla 3) |
 | Comparaciones | Sin rankings ni comparaciones | Ranking semanal solo para usuarios comunes, por constancia y XP de la semana, nunca por nivel ni score. El supervisado nunca se compara (regla 5) |
-| Roles | `USER` y `ADMIN` | `ADMIN`, `USER`, `SUPERVISOR` y `SUPERVISED`, con vínculo y permiso entre supervisor y supervisado (regla 6) |
+| Roles | `USER` y `ADMIN` | `ADMIN`, `USER`, `SUPERVISOR` y `SUPERVISED`. El supervisor es un perfil que activa una cuenta común, con cambio de perfil. El supervisado invita a su supervisor con un código (regla 6) |
 | Niveles | 1 a 10 por área, en una tabla de 10 filas por juego | Sin tope, agrupados en etapas de 10 niveles con nombre; los parámetros se calculan a partir de la dificultad |
 | Velocidad | Un solo nivel mezcla dificultad y tiempo | Ritmo aparte: un multiplicador de tiempo por persona y área, que no cambia el nivel |
 | Juegos disponibles | Todos los activos | Se arranca con 1 juego por área y el resto se desbloquea subiendo de nivel en el área |
@@ -436,16 +436,19 @@ Orden propuesto: E2-01 → E2-02 → E2-03 → E2-04 → E2-05 → E2-06 → E2-
 ### 11.3 Detalle por ticket
 
 #### E2-02 Cuatro roles
-- `Role` pasa a `ADMIN`, `USER`, `SUPERVISOR` y `SUPERVISED`. Migración que amplía `ck_users_role` (la columna `role` es `VARCHAR(10)` y los nombres nuevos entran justo; conviene ampliarla a 20). Los usuarios existentes quedan como `USER`.
-- El registro acepta un `accountType` opcional (`USER` por defecto, o `SUPERVISOR`). `ADMIN` nunca se elige al registrarse: se sigue asignando a mano en la base.
-- Cómo se crea una cuenta `SUPERVISED` depende de la pregunta abierta 2 (11.5). Hasta que se decida, se crea con el mismo registro y queda sin vínculo.
-- `SecurityConfig` agrupa las rutas por rol (`/api/v1/admin/**` solo `ADMIN`, `/api/v1/supervision/**` según E2-03). El rol viaja en el JWT, como hoy.
-- Un `SUPERVISOR` puede entrenar con su propia cuenta igual que un `USER`, salvo que se decida lo contrario (pregunta abierta 3).
-- `openapi.yaml`: el enum de rol en `TokenResponse` y el campo nuevo del registro.
+Decidido con Wanda (12/12/2026): el supervisado no se arma la cuenta solo, siempre hay alguien detrás; y quien supervisa también entrena, con un cambio de perfil para separar bien las dos funciones.
+- **Tipo de cuenta** (`users.role`): `ADMIN`, `USER` o `SUPERVISED`. Migración que amplía `ck_users_role` y la columna a `VARCHAR(20)`. Los usuarios existentes quedan como `USER`. `ADMIN` se sigue asignando a mano en la base.
+- **Perfil supervisor.** Una cuenta `USER` puede activar el perfil supervisor (`users.supervisor_enabled`). No es una cuenta aparte: la misma persona entrena con su perfil común y acompaña con el perfil supervisor.
+- **Perfil activo en el token.** El JWT lleva el perfil activo (`USER`, `SUPERVISOR`, `SUPERVISED` o `ADMIN`). Un endpoint de cambio de perfil emite un token nuevo con el otro perfil, y el login devuelve los perfiles disponibles para que el front muestre el selector. Las rutas de entrenamiento piden perfil `USER` o `SUPERVISED`; las de supervisión, perfil `SUPERVISOR`.
+- **Registro.** Acepta un `accountType` opcional: `USER` (por defecto) o `SUPERVISED`. Una cuenta supervisada la crea la persona con ayuda de quien la acompaña, en el mismo registro, y desde ahí invita a su supervisor (E2-03).
+- `SecurityConfig` agrupa las rutas por perfil y los servicios vuelven a chequear el permiso (regla 6).
+- `openapi.yaml`: el enum de perfil en `TokenResponse`, los perfiles disponibles, el campo nuevo del registro, activar el perfil supervisor y el cambio de perfil.
+- Tests: cada perfil solo entra a sus rutas, cambio a un perfil no habilitado (403), token viejo después del cambio, usuarios existentes siguen igual.
 
 #### E2-03 Vínculo supervisor y supervisado
 - Tabla `supervision_links`: `id`, `supervisor_id`, `supervised_id`, `status` (`PENDING`, `ACTIVE`, `REVOKED`), `created_at`, `accepted_at`, `revoked_at`, `revoked_by`. Único activo por par.
-- Flujo con código, "con permiso": el supervisor genera un código de vínculo de un solo uso, con vencimiento (`mentia.supervision.invite-ttl`), que se guarda hasheado y se muestra una sola vez. El supervisado lo ingresa y acepta. Cualquiera de los dos puede cortar el vínculo.
+- Flujo con código, "con permiso": el **supervisado** genera un código de invitación de un solo uso, con vencimiento (`mentia.supervision.invite-ttl`), que se guarda hasheado y se muestra una sola vez. Se lo pasa a quien lo va a supervisar, que lo ingresa desde su perfil supervisor. Como la invitación sale del supervisado, el código es su consentimiento. Cualquiera de los dos puede cortar el vínculo.
+- Más adelante se puede sumar el camino inverso: que el supervisor cree la cuenta supervisada desde su panel. Se define en el detalle por tipo de usuario.
 - Tope de supervisados por supervisor en `mentia.supervision.max-supervised` (3 por defecto, como el plan Premium de la web).
 - Base de permisos: con el vínculo activo, el supervisor puede leer el resumen de progreso, la racha y los logros del supervisado. Nada más por ahora. Ajustes del supervisor sobre el supervisado (ritmo, duración, juegos) quedan para el detalle por tipo de usuario.
 - Endpoints nuevos bajo `/api/v1/supervision`, primero en `openapi.yaml`.
@@ -493,9 +496,7 @@ Todo valor nuevo va en `application.yml` con un default razonable y se documenta
 Se resuelven con Wanda antes del ticket que las necesita.
 
 1. ¿Quién es el supervisado típico (adulto mayor, chico, alguien en rehabilitación)? Define el ritmo de base y el tono. Afecta a E2-05.
-2. ¿El supervisado se registra solo o lo da de alta su supervisor? Afecta a E2-02 y E2-03.
-3. ¿El supervisor también entrena con su propia cuenta o es solo un panel? Afecta a E2-02.
-4. ¿El supervisado necesita un nombre visible para su supervisor? Hoy no se guarda ningún nombre (regla 1). Afecta a E2-03.
-5. ¿Las áreas quedan como en la web (memoria, atención y foco, memoria de trabajo) o como en la base (memoria visual, atención, memoria de trabajo)?
-6. ¿El ranking es por ligas, solo dentro de grupos o mundial? Afecta a E2-10.
-7. ¿Qué juegos nuevos entran en la primera tanda?
+2. ¿El supervisado necesita un nombre visible para su supervisor? Hoy no se guarda ningún nombre (regla 1). Afecta a E2-03.
+3. ¿Las áreas quedan como en la web (memoria, atención y foco, memoria de trabajo) o como en la base (memoria visual, atención, memoria de trabajo)?
+4. ¿El ranking es por ligas, solo dentro de grupos o mundial? Afecta a E2-10.
+5. ¿Qué juegos nuevos entran en la primera tanda?
