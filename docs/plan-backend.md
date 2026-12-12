@@ -1,4 +1,6 @@
-# MentIA — Plan de implementación del backend (MVP)
+# MentIA — Plan de implementación del backend
+
+Las secciones 1 a 10 son el plan del MVP, ya implementado, y quedan como referencia de cómo funciona hoy. La **sección 11 es el plan de la etapa 2 (nueva app)** y manda donde las dos difieran.
 
 Este plan traduce el backlog BACK-01 a BACK-21 en un orden de trabajo, un modelo de datos y criterios técnicos por ticket. Las dependencias son las cargadas en Jira (proyecto SCRUM). Si el Jira se migra al del grupo (MSDIP), actualizar la tabla de claves de la sección 4.
 
@@ -266,7 +268,7 @@ Cada ola se puede paralelizar internamente. No arrancar una ola sin cerrar las a
 - No implementar. Solo se mantiene el paquete `episodic/` vacío.
 
 ### IA-01 Infraestructura de IA con límites de costo
-**Alcance.** Deja lista la capa para llamar a un modelo de lenguaje de forma segura y barata. Sirve a dos usos futuros, ambos **fuera del motor**: (a) generación de contenido por lotes (por ejemplo listas de palabras), antes de que el usuario lo necesite, validada y guardada como filas; (b) feedback en lenguaje natural sobre el progreso. La IA nunca decide dificultad, nivel ni qué ejercicios se asignan (regla 3 de `CLAUDE.md`), y no se llama en medio de una sesión. En esta etapa ningún flujo de usuario la usa. No agrega endpoints, por lo que `openapi.yaml` no cambia.
+**Alcance.** Deja lista la capa para llamar a un modelo de lenguaje de forma segura y barata. Sirve a dos usos futuros, ambos **fuera del motor**: (a) generación de contenido por lotes (por ejemplo listas de palabras), antes de que el usuario lo necesite, validada y guardada como filas; (b) feedback en lenguaje natural sobre el progreso. En el MVP la IA no decidía dificultad, nivel ni qué ejercicios se asignan; desde la etapa 2 puede proponer la sesión y el motor la valida (E2-07, regla 3 de `CLAUDE.md`). Nunca se llama en medio de una sesión. En esta etapa ningún flujo de usuario la usa. No agrega endpoints, por lo que `openapi.yaml` no cambia.
 
 **Piezas** (paquete `com.mentia.ai`):
 - `AiClient` (puerto) con `OpenAiClient` (Chat Completions) y `AnthropicAiClient` (Messages), ambos con RestClient, timeout corto y reintentos con backoff solo ante fallas transitorias; y `DisabledAiClient` (cuando `mentia.ai.enabled=false` o falta `MENTIA_AI_API_KEY`). El proveedor se elige con `mentia.ai.provider`.
@@ -303,6 +305,8 @@ Un límite en `0` actúa como interruptor: bloquea todo uso de ese tipo.
 **Fuera de alcance de esta etapa:** el ejercicio que usa palabras, el generador por lotes con su validación y biblioteca de respaldo, el feedback en lenguaje natural y un endpoint de administración para disparar lotes.
 
 ## 7. Reglas del motor (propuesta inicial, validar antes de BACK-10)
+
+> Así funciona el motor hoy. En la etapa 2, E2-04 saca el tope de `level-max` y E2-05 suma el ritmo aparte (ver sección 11).
 
 Configuración en `application.yml`:
 
@@ -363,7 +367,7 @@ mentia:
 
 **XP:** por sesión completada = `xp-per-session + xp-per-item × ítems + bonus` (si `accuracy >= 0.8`). Subir de nivel requiere `100 × n` XP del nivel n al n+1.
 
-## 8. Ajustes detectados al backlog (confirmar)
+## 8. Ajustes detectados al backlog del MVP (confirmar)
 
 1. **`rationale` en la sesión.** FRONT-22 muestra por qué la sesión es así. BACK-09 y BACK-10 deben devolver motivos estructurados con texto no clínico.
 2. **Ciclo de vida de sesión.** El front necesita `start` y `abandon` explícitos (FRONT-21). El backlog no los menciona. Quedan incluidos en BACK-09 y BACK-13.
@@ -391,3 +395,107 @@ y mostrame un resumen de lo hecho antes de commitear.
 ```
 
 Si conectan el conector de Atlassian en Claude Code, puede leer el ticket directo por su clave y pasarlo a "En curso" / "Listo".
+
+## 11. Etapa 2: nueva app
+
+La etapa 2 se construye sobre el MVP, sin rehacerlo. Suma cuatro tipos de usuario, niveles sin tope con etapas, desbloqueo de juegos, ritmo de juego separado del nivel y un agente de IA que propone sesiones con el motor actual como respaldo. La propuesta completa, con juegos, mecánicas y diferencias por tipo de usuario, está en el documento de paneo del proyecto (12/12/2026).
+
+Cómo se trabaja: un ticket por vez, en PR chicos contra `dev`, y nada se mergea sin la aprobación de Wanda. Por ahora va solo la **base general** de cada tipo de usuario. El detalle fino (ritmo de base del supervisado, pantallas, permisos granulares) se define más adelante.
+
+### 11.1 Cambios de reglas respecto del MVP
+
+| Tema | MVP | Etapa 2 |
+|---|---|---|
+| IA y dificultad | La IA nunca decide dificultad, nivel ni ejercicios | El agente propone la próxima sesión y el motor la valida; si falla, el motor la arma solo (regla 3) |
+| Comparaciones | Sin rankings ni comparaciones | Ranking semanal solo para usuarios comunes, por constancia y XP de la semana, nunca por nivel ni score. El supervisado nunca se compara (regla 5) |
+| Roles | `USER` y `ADMIN` | `ADMIN`, `USER`, `SUPERVISOR` y `SUPERVISED`, con vínculo y permiso entre supervisor y supervisado (regla 6) |
+| Niveles | 1 a 10 por área, en una tabla de 10 filas por juego | Sin tope, agrupados en etapas de 10 niveles con nombre; los parámetros se calculan a partir de la dificultad |
+| Velocidad | Un solo nivel mezcla dificultad y tiempo | Ritmo aparte: un multiplicador de tiempo por persona y área, que no cambia el nivel |
+| Juegos disponibles | Todos los activos | Se arranca con 1 juego por área y el resto se desbloquea subiendo de nivel en el área |
+
+Se mantienen sin cambios la seudonimización (regla 1), el lenguaje no clínico (regla 2) y el manejo de secretos.
+
+### 11.2 Tickets y orden
+
+| ID | Ticket | Depende de |
+|---|---|---|
+| E2-01 | Reglas y plan de la etapa 2 (este cambio de `CLAUDE.md` y de este plan) | — |
+| E2-02 | Cuatro roles | E2-01 |
+| E2-03 | Vínculo supervisor y supervisado | E2-02 |
+| E2-04 | Escala de dificultad sin tope y etapas | E2-01 |
+| E2-05 | Perfil de ritmo | E2-04 |
+| E2-06 | Desbloqueo de juegos por nivel | E2-04 |
+| E2-07 | Agente que propone sesiones, validado por el motor | E2-04, E2-05, E2-06 |
+| E2-08 | Meta diaria a elección y comodín de racha | E2-01 |
+| E2-09 | Misiones semanales | E2-07 |
+| E2-10 | Ranking semanal por ligas y grupos | E2-02, E2-08 |
+| E2-11 | Modificadores y formatos de nivel (espejo, contrarreloj, desafío de etapa) | E2-04 |
+
+Orden propuesto: E2-01 → E2-02 → E2-03 → E2-04 → E2-05 → E2-06 → E2-07, y después E2-08 a E2-11 según lo que priorice Wanda. E2-04 no depende de los roles, así que se puede adelantar si conviene. Los juegos nuevos entran como filas de catálogo (regla 4) cuando el front tenga su componente.
+
+### 11.3 Detalle por ticket
+
+#### E2-02 Cuatro roles
+- `Role` pasa a `ADMIN`, `USER`, `SUPERVISOR` y `SUPERVISED`. Migración que amplía `ck_users_role` (la columna `role` es `VARCHAR(10)` y los nombres nuevos entran justo; conviene ampliarla a 20). Los usuarios existentes quedan como `USER`.
+- El registro acepta un `accountType` opcional (`USER` por defecto, o `SUPERVISOR`). `ADMIN` nunca se elige al registrarse: se sigue asignando a mano en la base.
+- Cómo se crea una cuenta `SUPERVISED` depende de la pregunta abierta 2 (11.5). Hasta que se decida, se crea con el mismo registro y queda sin vínculo.
+- `SecurityConfig` agrupa las rutas por rol (`/api/v1/admin/**` solo `ADMIN`, `/api/v1/supervision/**` según E2-03). El rol viaja en el JWT, como hoy.
+- Un `SUPERVISOR` puede entrenar con su propia cuenta igual que un `USER`, salvo que se decida lo contrario (pregunta abierta 3).
+- `openapi.yaml`: el enum de rol en `TokenResponse` y el campo nuevo del registro.
+
+#### E2-03 Vínculo supervisor y supervisado
+- Tabla `supervision_links`: `id`, `supervisor_id`, `supervised_id`, `status` (`PENDING`, `ACTIVE`, `REVOKED`), `created_at`, `accepted_at`, `revoked_at`, `revoked_by`. Único activo por par.
+- Flujo con código, "con permiso": el supervisor genera un código de vínculo de un solo uso, con vencimiento (`mentia.supervision.invite-ttl`), que se guarda hasheado y se muestra una sola vez. El supervisado lo ingresa y acepta. Cualquiera de los dos puede cortar el vínculo.
+- Tope de supervisados por supervisor en `mentia.supervision.max-supervised` (3 por defecto, como el plan Premium de la web).
+- Base de permisos: con el vínculo activo, el supervisor puede leer el resumen de progreso, la racha y los logros del supervisado. Nada más por ahora. Ajustes del supervisor sobre el supervisado (ritmo, duración, juegos) quedan para el detalle por tipo de usuario.
+- Endpoints nuevos bajo `/api/v1/supervision`, primero en `openapi.yaml`.
+- Tests: sin vínculo no se ve nada (404, no 403, para no revelar que la cuenta existe), código vencido o usado, tope alcanzado, corte de cualquiera de los dos lados.
+
+#### E2-04 Escala de dificultad sin tope y etapas
+- Se saca el tope de `mentia.engine.level-max` (o pasa a un valor de seguridad alto y configurable). La base ya acepta niveles mayores a 10 (los `CHECK` de nivel solo piden `>= 1`), así que el tope está solo en la configuración y en las filas de `exercise_levels`.
+- Los parámetros de cada juego se calculan a partir del nivel con una curva por ejercicio guardada como datos (por ejemplo, una columna `params_curve` jsonb con valor base, incremento y mínimo o máximo por parámetro). Las filas actuales de `exercise_levels` se mantienen para los niveles 1 a 10 mientras se migra, así nada cambia para quien ya juega.
+- Tabla `stages`: número de etapa, nivel desde y hasta, nombre y clave visual. Cada 10 niveles cambia la etapa. Es solo de datos: sumar una etapa es una fila.
+- El nivel visible es el nivel por área; el nivel de cuenta por XP sigue igual.
+- Tests unitarios de la curva: niveles altos (por ejemplo 60), límites de cada parámetro y que los niveles 1 a 10 den lo mismo que hoy.
+
+#### E2-05 Perfil de ritmo
+- Tabla `pace_profiles`: `user_id`, `category_id`, `multiplier` (1,0 = ritmo de referencia), `updated_at`.
+- Todos los tiempos del juego (exposición, tiempo límite, velocidad) se multiplican por el ritmo antes de mandarse en los `params` de la sesión.
+- La evaluación inicial fija el ritmo de partida a partir del tiempo de respuesta. Después lo ajusta el motor (y, con E2-07, el agente) dentro de un rango.
+- Rango por rol en `mentia.pace.*` (por ejemplo `min`, `max` y `step`), con valores por defecto para `USER` y `SUPERVISED`. Los valores finos del supervisado se definen en el detalle por tipo de usuario.
+- Nivel y ritmo se mueven por separado: la regla de subir de nivel mira el tiempo contra el objetivo ya ajustado por el ritmo.
+
+#### E2-06 Desbloqueo de juegos por nivel
+- Cada persona arranca con 1 juego por área. En el nivel 3 del área elige 1 de 2 juegos nuevos; en el 6 se le habilita el que no eligió y se le ofrecen 2 más; después, cada 5 niveles, otro juego, modificador o tema.
+- Datos: `unlock_rules` (área, nivel, tipo de desbloqueo, grupo de elección, ejercicios candidatos) y `user_unlocks` (`user_id`, `exercise_id`, `unlocked_at`, `source`: `START`, `LEVEL`, `CHOICE`, `MANUAL`). El orden y los umbrales se cambian con filas.
+- La generación de sesión solo elige entre juegos desbloqueados. Un juego recién desbloqueado se marca como nuevo y tiene más peso en las sesiones siguientes.
+- Usuarios existentes: al migrar se les desbloquean los juegos que ya jugaron, para no quitarles nada.
+- El supervisado desbloquea por sesiones completadas y no por desempeño, y el supervisor puede desbloquear a mano (`MANUAL`). Eso se implementa con el detalle por tipo de usuario; la tabla ya lo contempla.
+- Endpoints para ver los desbloqueos y elegir entre 2, primero en `openapi.yaml`.
+
+#### E2-07 Agente que propone sesiones
+- Al completar una sesión, un listener arma un resumen sin datos personales (precisión, tiempos, errores por tipo, nivel y ritmo por área, juegos desbloqueados, racha) y le pide al agente la próxima sesión. Corre fuera del request, nunca durante una sesión.
+- La propuesta es un JSON con forma fija: juegos, cambio de nivel por área, ritmo, modificador y contenido. Se guarda como pendiente para la próxima sesión.
+- `ProposalValidator` (en `engine/`) la revisa con límites en `mentia.engine.agent.*`: salto máximo de nivel por sesión, rango de ritmo del rol, solo juegos desbloqueados, duración pedida y lo que fije el supervisor. Lo que no pasa se descarta entero, no se corrige a medias.
+- `POST /sessions` usa la propuesta válida si existe y no está vencida. Si no, el motor arma la sesión como hoy. El `rationale` dice si la sesión salió del agente o del motor.
+- Nuevo propósito en `ai_usage` (por ejemplo `SESSION_PROPOSAL`). Usa los límites y el circuit breaker de IA-01. Con la IA apagada, todo funciona igual que en el MVP.
+- Tests: propuesta válida usada, propuesta inválida descartada, IA apagada, IA caída o lenta, tope de gasto alcanzado.
+
+#### E2-08 a E2-11
+Se detallan antes de empezar cada uno, según el paneo: meta diaria a elección (suave, normal o intenso) y comodín de racha (E2-08); tres misiones cortas por semana elegidas por el agente (E2-09); ranking semanal por ligas de unas 30 personas y grupos con meta común, solo para usuarios comunes (E2-10); modificadores y formatos de nivel (E2-11).
+
+### 11.4 Configuración nueva
+
+Todo valor nuevo va en `application.yml` con un default razonable y se documenta en el ticket que lo agrega. Bloques previstos: `mentia.supervision.*` (E2-03), `mentia.pace.*` (E2-05), `mentia.unlocks.*` si hace falta algo que no sea dato (E2-06) y `mentia.engine.agent.*` (E2-07).
+
+### 11.5 Preguntas abiertas
+
+Se resuelven con Wanda antes del ticket que las necesita.
+
+1. ¿Quién es el supervisado típico (adulto mayor, chico, alguien en rehabilitación)? Define el ritmo de base y el tono. Afecta a E2-05.
+2. ¿El supervisado se registra solo o lo da de alta su supervisor? Afecta a E2-02 y E2-03.
+3. ¿El supervisor también entrena con su propia cuenta o es solo un panel? Afecta a E2-02.
+4. ¿El supervisado necesita un nombre visible para su supervisor? Hoy no se guarda ningún nombre (regla 1). Afecta a E2-03.
+5. ¿Las áreas quedan como en la web (memoria, atención y foco, memoria de trabajo) o como en la base (memoria visual, atención, memoria de trabajo)?
+6. ¿El ranking es por ligas, solo dentro de grupos o mundial? Afecta a E2-10.
+7. ¿Qué juegos nuevos entran en la primera tanda?
