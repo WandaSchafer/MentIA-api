@@ -38,6 +38,9 @@ class AchievementIntegrationTest extends IntegrationTest {
         assertThat(unlocked(user)).isEmpty();
 
         JsonNode first = completeSession(user);
+        // E2-17: con la IA apagada en los tests, el feedback sale de las reglas.
+        assertThat(first.at("/feedback/source").asText()).isEqualTo("RULES");
+        assertThat(first.at("/feedback/text").asText()).isNotBlank();
         assertThat(codes(first.get("gamification").get("unlockedAchievements")))
                 .containsExactlyInAnyOrder("FIRST_SESSION", "ALL_CATEGORIES");
 

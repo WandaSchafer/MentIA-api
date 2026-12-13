@@ -2042,6 +2042,24 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/AchievementRef'
+        feedback:
+          type: object
+          nullable: true
+          description: |
+            Feedback de una linea al terminar la sesion (E2-17), comparado solo con la misma persona. Sale de reglas
+            con textos fijos; si la IA esta prendida, se pide con otras palabras y vuelve a las reglas si falla o tarda.
+            No cambia nada del entrenamiento. Null en resultados guardados antes de E2-17.
+          required: [text, kind, source]
+          properties:
+            text:
+              type: string
+              maxLength: 140
+            kind:
+              type: string
+              enum: [LEVEL_UP, FASTER, MORE_ACCURATE, PERFECT, ADJUSTED, STEADY, ASSESSMENT, TRIAL]
+            source:
+              type: string
+              enum: [RULES, AI]
 
     SessionSummary:
       type: object
