@@ -34,6 +34,14 @@ public class Achievement {
     @Column(name = "active", nullable = false)
     private boolean active;
 
+    /** Familia del logro por escalones (E2-16), o null para los logros sueltos. */
+    @Column(name = "family")
+    private String family;
+
+    /** BRONZE, SILVER o GOLD, o null para los logros sueltos. */
+    @Column(name = "tier")
+    private String tier;
+
     protected Achievement() {
     }
 
@@ -59,5 +67,13 @@ public class Achievement {
 
     public boolean isActive() {
         return active;
+    }
+
+    public String getFamily() {
+        return family;
+    }
+
+    public String getTier() {
+        return tier;
     }
 }

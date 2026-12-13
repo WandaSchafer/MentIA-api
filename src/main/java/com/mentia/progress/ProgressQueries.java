@@ -150,6 +150,18 @@ class ProgressQueries {
                 granularity, zone.getId(), userId, zone.getId(), from, to);
     }
 
+    /** Sesiones de entrenamiento completadas en las que todos los intentos tuvieron precisión 1 (E2-16). */
+    int perfectSessions(UUID userId) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM (
+                    SELECT s.id
+                    FROM training_sessions s
+                    JOIN attempts a ON a.session_id = s.id
+                    WHERE s.user_id = ? AND s.status = 'COMPLETED' AND s.type = 'TRAINING'
+                    GROUP BY s.id
+                    HAVING min(a.accuracy) >= 1) perfect""", Integer.class, userId);
+    }
+
     /** Totales de las sesiones completadas entre {@code from} y {@code to} inclusive, por día de fin (E2-15). */
     WeekTotals weekTotals(UUID userId, ZoneId zone, LocalDate from, LocalDate to) {
         return jdbc.queryForObject("""

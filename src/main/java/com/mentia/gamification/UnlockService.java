@@ -78,6 +78,15 @@ public class UnlockService implements PlayableExercisesQuery {
         return playable;
     }
 
+    /**
+     * Cuántos juegos con regla tiene desbloqueados, después de desbloquear lo que le toca por nivel (E2-16). No cuenta
+     * los juegos sin regla, que están abiertos para todos.
+     */
+    @Transactional
+    public int unlockedCount(UUID userId) {
+        return sync(userId, rulesByExercise(), levels(userId)).size();
+    }
+
     /** Vista para {@code GET /unlocks}, en el orden de las áreas y de los juegos del catálogo. */
     @Transactional
     public UnlocksResponse overview(UUID userId) {

@@ -33,8 +33,10 @@ class AchievementControllerTest extends WebLayerTest {
         UUID user = UUID.randomUUID();
         given(achievementService.list(user)).willReturn(List.of(
                 new AchievementResponse("FIRST_SESSION", "Primer paso", "Completaste tu primera sesión en MentIA.", true,
-                        Instant.parse("2026-11-03T12:00:00Z")),
-                new AchievementResponse("FIVE_SESSIONS", "Constancia", "Completaste 5 sesiones.", false, null)));
+                        Instant.parse("2026-11-03T12:00:00Z"), null, null),
+                new AchievementResponse("STREAK_BRONZE", "Racha de 3 días", "Cumpliste tu meta 3 días seguidos.", false,
+                        null, "STREAK", "BRONZE"),
+                new AchievementResponse("FIVE_SESSIONS", "Constancia", "Completaste 5 sesiones.", false, null, null, null)));
 
         mockMvc.perform(get("/api/v1/achievements").with(authenticatedAs(user)))
                 .andExpect(status().isOk())

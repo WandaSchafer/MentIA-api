@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.mentia.common.error.FieldValidationException;
 import com.mentia.gamification.GamificationService;
+import com.mentia.gamification.TrainingRecordQuery;
 import com.mentia.progress.dto.CategoryProgress;
 import com.mentia.progress.dto.DailyGoalLevel;
 import com.mentia.progress.dto.ProgressSummary;
@@ -30,7 +31,7 @@ import com.mentia.progress.dto.WeeklySummary;
  * Historial y progreso (BACK-14). Todo compara al usuario consigo mismo: no hay rankings ni promedios de otros.
  */
 @Service
-public class ProgressService {
+public class ProgressService implements TrainingRecordQuery {
 
     /** Rango por defecto de la evolución por categoría cuando no se indica {@code from}. */
     static final int DEFAULT_WEEKS = 12;
@@ -110,6 +111,29 @@ public class ProgressService {
         return new StreakStatus(day.streak().streakDays(), day.completedToday() >= properties.sessionsFor(day.goal()));
     }
 
+    /** Racha, días con la meta cumplida y sesiones perfectas, para los logros por escalones (E2-16). */
+    @Override
+    @Transactional(readOnly = true)
+    public TrainingRecordQuery.Record record(UUID userId) {
+        ZoneId zone = properties.timeZone();
+        LocalDate today = LocalDate.now(clock.withZone(zone));
+        Map<LocalDate, Integer> completed = queries.completedPerDay(userId, zone, today.minusDays(STREAK_LOOKBACK_DAYS));
+        TreeMap<LocalDate, DailyGoalLevel> goals = queries.dailyGoals(userId);
+        int goalDays = 0;
+        for (Map.Entry<LocalDate, Integer> entry : completed.entrySet()) {
+            if (entry.getValue() >= properties.sessionsFor(goalOn(goals, entry.getKey()))) {
+                goalDays++;
+            }
+        }
+        return new TrainingRecordQuery.Record(day(userId, today).streak().streakDays(), goalDays,
+                queries.perfectSessions(userId));
+    }
+
+    private DailyGoalLevel goalOn(TreeMap<LocalDate, DailyGoalLevel> goals, LocalDate day) {
+        Map.Entry<LocalDate, DailyGoalLevel> entry = goals.floorEntry(day);
+        return entry != null ? entry.getValue() : properties.defaultDailyGoal();
+    }
+
     /**
      * Hora a la que la persona suele entrenar (E2-14): la mediana de la hora local en que terminó sus sesiones de los
      * últimos {@code lookbackDays} días. Vacío si tiene menos de {@code minSessions} sesiones en ese período.
@@ -164,9 +188,7 @@ public class ProgressService {
             LocalDate from, LocalDate to) {
         int met = 0;
         for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
-            Map.Entry<LocalDate, DailyGoalLevel> entry = goals.floorEntry(d);
-            DailyGoalLevel goal = entry != null ? entry.getValue() : properties.defaultDailyGoal();
-            if (completed.getOrDefault(d, 0) >= properties.sessionsFor(goal)) {
+            if (completed.getOrDefault(d, 0) >= properties.sessionsFor(goalOn(goals, d))) {
                 met++;
             }
         }
