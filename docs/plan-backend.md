@@ -485,6 +485,10 @@ Decidido con Wanda (12/12/2026): el supervisado no se arma la cuenta solo, siemp
   - Los límites de cada parámetro (por ejemplo, secuencias de hasta 14 o exposición mínima de 400 ms) son una **propuesta inicial a validar**. Cuando un parámetro llega a su límite, la dificultad sigue por los demás y, más adelante, por modificadores (E2-11).
   - `mentia.engine.level-max` pasa a 999, solo como límite de seguridad, y se suma `mentia.engine.stage-size: 10`. `GET /profile/performance` devuelve también la `stage` de cada área.
   - La tabla `stages` con nombre y clave visual queda para el segundo PR, cuando estén definidos los nombres.
+- Implementado así (segundo PR, migración `V26__stages.sql`): Wanda pidió que las etapas tengan nombre (13/12/2026).
+  - Tabla `stages` con número, nombre y clave visual. Los niveles de cada etapa salen de `mentia.engine.stage-size`, así no hay dos lugares que puedan contradecirse.
+  - Propuesta de nombres, a aprobar: un viaje del pulpito desde la orilla hasta el fondo del mar. Orilla (1 a 10), Bahía, Arrecife, Mar abierto, Corriente, Profundidad, Fosa y Abismo (71 a 80). Después sigue "Abismo 2", "Abismo 3", etc., con la misma clave visual.
+  - `GET /stages` lista las etapas con sus niveles y `GET /profile/performance` suma `stageName` y `stageKey` por área.
 
 #### E2-05 Perfil de ritmo
 - Tabla `pace_profiles`: `user_id`, `category_id`, `multiplier` (1,0 = ritmo de referencia), `updated_at`.

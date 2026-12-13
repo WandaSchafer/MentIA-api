@@ -27,6 +27,9 @@ class CatalogControllerTest extends WebLayerTest {
     @MockitoBean
     CatalogService catalogService;
 
+    @MockitoBean
+    StageService stageService;
+
     @Test
     void devuelveLasCategoriasActivasConElContrato() throws Exception {
         given(catalogService.activeCategories()).willReturn(List.of(

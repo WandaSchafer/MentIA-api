@@ -23,7 +23,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.mentia.catalog.CatalogService;
+import com.mentia.catalog.StageService;
 import com.mentia.catalog.dto.CategoryRef;
+import com.mentia.catalog.dto.StageResponse;
 import com.mentia.engine.AdaptationProperties;
 import com.mentia.engine.EngineProperties;
 import com.mentia.engine.PaceCalibrator;
@@ -57,6 +59,9 @@ class PerformanceServiceTest {
     @Mock
     PaceProfileRepository paceRepository;
 
+    @Mock
+    StageService stageService;
+
     PerformanceService service;
 
     @BeforeEach
@@ -65,7 +70,7 @@ class PerformanceServiceTest {
                 new AssessmentProperties(2, List.of(new Threshold(0.0, 1))), ENGINE);
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         service = new PerformanceService(repository, policy, catalogService, ENGINE, ADAPTATION, clock,
-                new PaceService(paceRepository, PACE, new PaceCalibrator(PACE), clock));
+                new PaceService(paceRepository, PACE, new PaceCalibrator(PACE), clock), stageService);
     }
 
     @Test
@@ -123,11 +128,12 @@ class PerformanceServiceTest {
         given(catalogService.activeCategoryRefs()).willReturn(List.of(
                 new CategoryRef(ATTENTION, "ATENCION"), new CategoryRef(VISUAL, "MEMORIA_VISUAL"),
                 new CategoryRef(UUID.randomUUID(), "MEMORIA_TRABAJO")));
+        given(stageService.resolver()).willReturn(level -> new StageResponse(1, "Orilla", "orilla", 1, 10));
 
         PerformanceProfileResponse response = service.profile(USER);
 
         assertThat(response.categories()).containsExactly(
-                new PerformanceProfileResponse.Entry("ATENCION", 55.0, 3, 1, 20, 1.0, BEFORE),
-                new PerformanceProfileResponse.Entry("MEMORIA_VISUAL", 72.3, 4, 1, 80, 1.0, BEFORE));
+                new PerformanceProfileResponse.Entry("ATENCION", 55.0, 3, 1, "Orilla", "orilla", 20, 1.0, BEFORE),
+                new PerformanceProfileResponse.Entry("MEMORIA_VISUAL", 72.3, 4, 1, "Orilla", "orilla", 80, 1.0, BEFORE));
     }
 }

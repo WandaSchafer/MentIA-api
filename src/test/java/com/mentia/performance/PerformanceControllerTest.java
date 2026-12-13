@@ -32,7 +32,7 @@ class PerformanceControllerTest extends WebLayerTest {
     void devuelveElDesempenoPorCategoriaConElContrato() throws Exception {
         UUID user = UUID.randomUUID();
         given(performanceService.profile(user)).willReturn(new PerformanceProfileResponse(List.of(
-                new PerformanceProfileResponse.Entry("ATENCION", 72.5, 4, 1, 35, 1.0, Instant.parse("2026-11-03T10:00:00Z")))));
+                new PerformanceProfileResponse.Entry("ATENCION", 72.5, 4, 1, "Orilla", "orilla", 35, 1.0, Instant.parse("2026-11-03T10:00:00Z")))));
 
         mockMvc.perform(get("/api/v1/profile/performance").with(authenticatedAs(user)))
                 .andExpect(status().isOk())
