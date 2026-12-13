@@ -34,12 +34,16 @@ class CatalogServiceTest {
     @Mock
     ExerciseLevelRepository levelRepository;
 
+    @Mock
+    ExerciseLevelCurveRepository curveRepository;
+
     @Test
     void devuelveCategoriasActivasComoDto() {
         given(categoryRepository.findByActiveTrueOrderByMvpDescNameAsc())
                 .willReturn(List.of(category("ATENCION", "Atención", true), category("MEMORIA_VISUAL", "Memoria visual", true)));
 
-        CatalogService service = new CatalogService(categoryRepository, exerciseRepository, variantRepository, levelRepository);
+        CatalogService service = new CatalogService(categoryRepository, exerciseRepository, variantRepository, levelRepository,
+                curveRepository);
 
         assertThat(service.activeCategories()).containsExactly(
                 new CategoryResponse("ATENCION", "Atención", "desc", true),
@@ -53,7 +57,8 @@ class CatalogServiceTest {
         Exercise stroop = exercise("STROOP", ExerciseType.STROOP, attention);
         given(exerciseRepository.findActiveByCategoryCode("ATENCION")).willReturn(List.of(stroop));
 
-        List<ExerciseDefinition> result = new CatalogService(categoryRepository, exerciseRepository, variantRepository, levelRepository)
+        List<ExerciseDefinition> result = new CatalogService(categoryRepository, exerciseRepository, variantRepository, levelRepository,
+                curveRepository)
                 .activeExercises("ATENCION");
 
         assertThat(result).singleElement().satisfies(e -> {

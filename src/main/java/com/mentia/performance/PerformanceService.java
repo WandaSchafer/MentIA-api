@@ -114,7 +114,8 @@ public class PerformanceService {
             PerformanceSnapshot snapshot = current.get(category.id());
             if (snapshot != null) {
                 entries.add(new PerformanceProfileResponse.Entry(category.code(),
-                        Math.round(snapshot.score() * 10) / 10.0, snapshot.level(), snapshot.levelProgress(),
+                        Math.round(snapshot.score() * 10) / 10.0, snapshot.level(), engine.stage(snapshot.level()),
+                        snapshot.levelProgress(),
                         snapshot.updatedAt()));
             }
         }

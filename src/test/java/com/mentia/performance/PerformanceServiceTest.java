@@ -39,7 +39,7 @@ class PerformanceServiceTest {
     private static final UUID USER = UUID.randomUUID();
     private static final UUID ATTENTION = UUID.randomUUID();
     private static final UUID VISUAL = UUID.randomUUID();
-    private static final EngineProperties ENGINE = new EngineProperties(3, 1, 10, 0.3);
+    private static final EngineProperties ENGINE = new EngineProperties(3, 1, 10, 0.3, 10);
     private static final AdaptationProperties ADAPTATION = new AdaptationProperties(0.85, 0.60, 1.25,
             new AdaptationProperties.LevelProgress(50, 25, 10, 25));
 
@@ -117,7 +117,7 @@ class PerformanceServiceTest {
         PerformanceProfileResponse response = service.profile(USER);
 
         assertThat(response.categories()).containsExactly(
-                new PerformanceProfileResponse.Entry("ATENCION", 55.0, 3, 20, BEFORE),
-                new PerformanceProfileResponse.Entry("MEMORIA_VISUAL", 72.3, 4, 80, BEFORE));
+                new PerformanceProfileResponse.Entry("ATENCION", 55.0, 3, 1, 20, BEFORE),
+                new PerformanceProfileResponse.Entry("MEMORIA_VISUAL", 72.3, 4, 1, 80, BEFORE));
     }
 }

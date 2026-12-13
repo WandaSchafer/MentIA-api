@@ -478,6 +478,13 @@ Decidido con Wanda (12/12/2026): el supervisado no se arma la cuenta solo, siemp
 - Tabla `stages`: número de etapa, nivel desde y hasta, nombre y clave visual. Cada 10 niveles cambia la etapa. Es solo de datos: sumar una etapa es una fila.
 - El nivel visible es el nivel por área; el nivel de cuenta por XP sigue igual.
 - Tests unitarios de la curva: niveles altos (por ejemplo 60), límites de cada parámetro y que los niveles 1 a 10 den lo mismo que hoy.
+- Se parte en dos PR: primero la curva y los niveles sin tope, después las etapas con nombre y clave visual.
+- Implementado así (primer PR, migración `V20__exercise_level_curves.sql`):
+  - Tabla `exercise_level_curves` con una curva jsonb por ejercicio. Cada valor es `acotar(base + step × piso((nivel − 1) / every), min, max)`, con decimales opcionales. El formato está en la migración.
+  - `CatalogService.level` usa la fila de `exercise_levels` si existe (sirve para ajustar un nivel a mano) y, si no, la curva. Las curvas reproducen exactamente los niveles 1 a 10 de V3 (hay un test que lo compara) y siguen de ahí en adelante.
+  - Los límites de cada parámetro (por ejemplo, secuencias de hasta 14 o exposición mínima de 400 ms) son una **propuesta inicial a validar**. Cuando un parámetro llega a su límite, la dificultad sigue por los demás y, más adelante, por modificadores (E2-11).
+  - `mentia.engine.level-max` pasa a 999, solo como límite de seguridad, y se suma `mentia.engine.stage-size: 10`. `GET /profile/performance` devuelve también la `stage` de cada área.
+  - La tabla `stages` con nombre y clave visual queda para el segundo PR, cuando estén definidos los nombres.
 
 #### E2-05 Perfil de ritmo
 - Tabla `pace_profiles`: `user_id`, `category_id`, `multiplier` (1,0 = ritmo de referencia), `updated_at`.

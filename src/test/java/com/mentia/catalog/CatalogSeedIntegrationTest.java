@@ -3,6 +3,7 @@ package com.mentia.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -16,6 +17,7 @@ import com.mentia.catalog.domain.Exercise;
 import com.mentia.catalog.domain.ExerciseLevel;
 import com.mentia.catalog.domain.ExerciseType;
 import com.mentia.catalog.domain.Modality;
+import com.mentia.catalog.dto.LevelDefinition;
 import com.mentia.support.IntegrationTest;
 
 @Transactional
@@ -29,6 +31,12 @@ class CatalogSeedIntegrationTest extends IntegrationTest {
 
     @Autowired
     ExerciseLevelRepository levels;
+
+    @Autowired
+    ExerciseLevelCurveRepository curves;
+
+    @Autowired
+    CatalogService catalogService;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -98,6 +106,36 @@ class CatalogSeedIntegrationTest extends IntegrationTest {
         List<ExerciseLevel> exerciseLevels = levels.findByIdExerciseIdOrderByIdLevel(reverse.getId());
         assertThat(exerciseLevels.get(0).getParams()).containsEntry("sequenceLength", 3);
         assertThat(exerciseLevels.get(9).getParams()).containsEntry("sequenceLength", 12);
+    }
+
+    @Test
+    void laCurvaDeCadaEjercicioReproduceLosNiveles1A10() {
+        for (Exercise exercise : exercises.findAll()) {
+            LevelCurve curve = LevelCurve.from(curves.findById(exercise.getId()).orElseThrow().getCurve());
+            for (ExerciseLevel row : levels.findByIdExerciseIdOrderByIdLevel(exercise.getId())) {
+                LevelDefinition fromCurve = curve.at(row.getLevel());
+                String where = exercise.getCode() + " nivel " + row.getLevel();
+                assertThat(fromCurve.estimatedSeconds()).as(where).isEqualTo(row.getEstimatedSeconds());
+                assertThat(fromCurve.targetResponseMs()).as(where).isEqualTo(row.getTargetResponseMs());
+                assertThat(fromCurve.params().keySet()).as(where).isEqualTo(row.getParams().keySet());
+                row.getParams().forEach((name, value) -> assertThat(
+                        new BigDecimal(fromCurve.params().get(name).toString()))
+                        .as(where + " " + name).isEqualByComparingTo(new BigDecimal(value.toString())));
+            }
+        }
+    }
+
+    @Test
+    void sinTopeLosNivelesAltosSeCalculanConLaCurva() {
+        Exercise reverse = exercises.findByCode("REVERSE_SEQUENCE").orElseThrow();
+        Exercise oddOneOut = exercises.findByCode("ODD_ONE_OUT").orElseThrow();
+
+        LevelDefinition level11 = catalogService.level(reverse.getId(), 11);
+        LevelDefinition level60 = catalogService.level(reverse.getId(), 60);
+        assertThat(level11.params()).containsEntry("sequenceLength", 13);
+        // Al llegar a los límites de la curva, los parámetros quedan acotados.
+        assertThat(level60.params()).containsEntry("sequenceLength", 14).containsEntry("itemDisplayMs", 400);
+        assertThat(catalogService.level(oddOneOut.getId(), 60).targetResponseMs()).isEqualTo(1000);
     }
 
     @Test

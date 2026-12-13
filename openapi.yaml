@@ -1414,7 +1414,7 @@ components:
           type: array
           items:
             type: object
-            required: [category, score, level, progress]
+            required: [category, score, level, stage, progress]
             properties:
               category:
                 type: string
@@ -1425,7 +1425,11 @@ components:
               level:
                 type: integer
                 minimum: 1
-                maximum: 10
+                description: Sin tope (E2-04).
+              stage:
+                type: integer
+                minimum: 1
+                description: Etapa del nivel. Cada etapa agrupa `mentia.engine.stage-size` niveles (10 por defecto).
               progress:
                 type: integer
                 minimum: 0
@@ -1489,7 +1493,6 @@ components:
         difficultyLevel:
           type: integer
           minimum: 1
-          maximum: 10
         variantKey:
           type: string
         seed:
