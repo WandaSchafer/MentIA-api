@@ -22,11 +22,13 @@ import com.mentia.common.error.ApiException;
 import com.mentia.common.error.ErrorCode;
 import com.mentia.common.error.FieldValidationException;
 import com.mentia.engine.EngineProperties;
+import com.mentia.engine.PaceScaler;
 import com.mentia.engine.RotationProperties;
 import com.mentia.engine.SessionPlanner;
 import com.mentia.engine.SessionPlanner.CategoryOption;
 import com.mentia.engine.SessionPlanner.Choice;
 import com.mentia.engine.SessionPlanner.ExerciseOption;
+import com.mentia.performance.PaceService;
 import com.mentia.performance.PerformanceService;
 import com.mentia.performance.dto.PerformanceSnapshot;
 import com.mentia.profile.ProfileService;
@@ -54,11 +56,13 @@ public class SessionGenerationService {
     private final EngineProperties engine;
     private final RotationProperties rotation;
     private final RandomGenerator random;
+    private final PaceService paceService;
 
     public SessionGenerationService(SessionService sessionService, SessionRepository repository,
             SessionHistoryService historyService, PerformanceService performanceService, ProfileService profileService,
             CatalogService catalogService, VariantSelector variantSelector, SessionPlanner planner,
-            EngineProperties engine, RotationProperties rotation, RandomGenerator random) {
+            EngineProperties engine, RotationProperties rotation, RandomGenerator random, PaceService paceService) {
+        this.paceService = paceService;
         this.sessionService = sessionService;
         this.repository = repository;
         this.historyService = historyService;
@@ -99,6 +103,7 @@ public class SessionGenerationService {
 
         int minutes = durationMinutes != null ? durationMinutes : profileService.sessionMinutes(userId);
         Map<UUID, PerformanceSnapshot> performance = performanceService.current(userId);
+        Map<UUID, Double> pace = paceService.multipliers(userId);
         Map<UUID, Integer> levelByCategory = new HashMap<>();
         Map<UUID, LevelDefinition> levelByExercise = new HashMap<>();
         Map<UUID, String> codeByCategory = new HashMap<>();
@@ -114,7 +119,9 @@ public class SessionGenerationService {
             codeByCategory.put(ref.id(), ref.code());
             List<ExerciseOption> exercises = new ArrayList<>();
             for (ExerciseDefinition exercise : catalogService.activeExercises(ref.code())) {
-                LevelDefinition definition = catalogService.level(exercise.id(), level);
+                // El ritmo escala los tiempos del nivel sin cambiar su dificultad (E2-05).
+                LevelDefinition definition = PaceScaler.apply(catalogService.level(exercise.id(), level),
+                        paceService.multiplier(pace, ref.id()));
                 levelByExercise.put(exercise.id(), definition);
                 exercises.add(new ExerciseOption(exercise.id(), definition.estimatedSeconds()));
             }

@@ -34,9 +34,12 @@ public class PerformanceService {
     private final EngineProperties engine;
     private final AdaptationProperties adaptation;
     private final Clock clock;
+    private final PaceService paceService;
 
     public PerformanceService(PerformanceRepository repository, InitialLevelPolicy initialLevelPolicy,
-            CatalogService catalogService, EngineProperties engine, AdaptationProperties adaptation, Clock clock) {
+            CatalogService catalogService, EngineProperties engine, AdaptationProperties adaptation, Clock clock,
+            PaceService paceService) {
+        this.paceService = paceService;
         this.repository = repository;
         this.initialLevelPolicy = initialLevelPolicy;
         this.catalogService = catalogService;
@@ -109,13 +112,14 @@ public class PerformanceService {
     @Transactional(readOnly = true)
     public PerformanceProfileResponse profile(UUID userId) {
         Map<UUID, PerformanceSnapshot> current = current(userId);
+        Map<UUID, Double> pace = paceService.multipliers(userId);
         List<PerformanceProfileResponse.Entry> entries = new ArrayList<>();
         for (CategoryRef category : catalogService.activeCategoryRefs()) {
             PerformanceSnapshot snapshot = current.get(category.id());
             if (snapshot != null) {
                 entries.add(new PerformanceProfileResponse.Entry(category.code(),
                         Math.round(snapshot.score() * 10) / 10.0, snapshot.level(), engine.stage(snapshot.level()),
-                        snapshot.levelProgress(),
+                        snapshot.levelProgress(), paceService.multiplier(pace, category.id()),
                         snapshot.updatedAt()));
             }
         }

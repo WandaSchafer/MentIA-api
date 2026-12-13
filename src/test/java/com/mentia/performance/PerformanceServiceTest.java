@@ -26,6 +26,7 @@ import com.mentia.catalog.CatalogService;
 import com.mentia.catalog.dto.CategoryRef;
 import com.mentia.engine.AdaptationProperties;
 import com.mentia.engine.EngineProperties;
+import com.mentia.engine.PaceProperties;
 import com.mentia.performance.AssessmentProperties.Threshold;
 import com.mentia.performance.domain.PerformanceProfile;
 import com.mentia.performance.dto.CategoryOutcome;
@@ -49,13 +50,18 @@ class PerformanceServiceTest {
     @Mock
     CatalogService catalogService;
 
+    @Mock
+    PaceProfileRepository paceRepository;
+
     PerformanceService service;
 
     @BeforeEach
     void setUp() {
         InitialLevelPolicy policy = new InitialLevelPolicy(
                 new AssessmentProperties(2, List.of(new Threshold(0.0, 1))), ENGINE);
-        service = new PerformanceService(repository, policy, catalogService, ENGINE, ADAPTATION, Clock.fixed(NOW, ZoneOffset.UTC));
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        service = new PerformanceService(repository, policy, catalogService, ENGINE, ADAPTATION, clock,
+                new PaceService(paceRepository, new PaceProperties(1.0, 0.5, 3.0), clock));
     }
 
     @Test
@@ -117,7 +123,7 @@ class PerformanceServiceTest {
         PerformanceProfileResponse response = service.profile(USER);
 
         assertThat(response.categories()).containsExactly(
-                new PerformanceProfileResponse.Entry("ATENCION", 55.0, 3, 1, 20, BEFORE),
-                new PerformanceProfileResponse.Entry("MEMORIA_VISUAL", 72.3, 4, 1, 80, BEFORE));
+                new PerformanceProfileResponse.Entry("ATENCION", 55.0, 3, 1, 20, 1.0, BEFORE),
+                new PerformanceProfileResponse.Entry("MEMORIA_VISUAL", 72.3, 4, 1, 80, 1.0, BEFORE));
     }
 }

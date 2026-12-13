@@ -44,6 +44,13 @@ mentia:
     invite-ttl: 48h
     # Tope de supervisados con vínculo activo por supervisor (como el plan Premium de la web).
     max-supervised: 3
+  pace:
+    # Ritmo de juego (E2-05): multiplica los tiempos del juego sin cambiar el nivel. 1.0 es el ritmo de referencia,
+    # más de 1 da más tiempo. Se usa default-multiplier mientras la persona no tenga ritmo propio en un área.
+    # min y max son límites de seguridad; los rangos por tipo de usuario se definen más adelante.
+    default-multiplier: 1.0
+    min: 0.5
+    max: 3.0
   # Umbrales y pesos del motor (docs/plan-backend.md, sección 7). Se completa en BACK-10.
   progress:
     # Los "días" de actividad y de racha se cuentan en esta zona (no se guarda la ubicación del usuario).
