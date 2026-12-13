@@ -150,6 +150,53 @@ class ProgressQueries {
                 granularity, zone.getId(), userId, zone.getId(), from, to);
     }
 
+    /** Totales de las sesiones completadas entre {@code from} y {@code to} inclusive, por día de fin (E2-15). */
+    WeekTotals weekTotals(UUID userId, ZoneId zone, LocalDate from, LocalDate to) {
+        return jdbc.queryForObject("""
+                SELECT count(DISTINCT s.id) AS sessions,
+                       count(DISTINCT (s.finished_at AT TIME ZONE ?)::date) AS days,
+                       coalesce(sum(a.response_time_ms), 0) AS total_ms,
+                       avg(a.accuracy) AS accuracy
+                FROM training_sessions s
+                LEFT JOIN attempts a ON a.session_id = s.id
+                WHERE s.user_id = ? AND s.status = 'COMPLETED' AND s.type <> 'TRIAL'
+                  AND (s.finished_at AT TIME ZONE ?)::date BETWEEN ? AND ?""",
+                (rs, i) -> new WeekTotals(rs.getInt("sessions"), rs.getInt("days"), rs.getLong("total_ms"),
+                        (Double) rs.getObject("accuracy")),
+                zone.getId(), userId, zone.getId(), from, to);
+    }
+
+    record WeekTotals(int sessions, int activeDays, long totalMs, Double accuracy) {
+    }
+
+    /**
+     * Por área, en las sesiones completadas entre {@code from} y {@code to}: sesiones, precisión promedio y nivel
+     * del último intento (E2-15).
+     */
+    Map<String, CategoryWeek> categoryWeek(UUID userId, ZoneId zone, LocalDate from, LocalDate to) {
+        Map<String, CategoryWeek> byCategory = new TreeMap<>();
+        jdbc.query("""
+                SELECT c.code AS category,
+                       count(DISTINCT a.session_id) AS sessions,
+                       avg(a.accuracy) AS accuracy,
+                       (array_agg(a.difficulty_level ORDER BY a.created_at DESC, a.id))[1] AS level
+                FROM attempts a
+                JOIN training_sessions s ON s.id = a.session_id
+                JOIN categories c ON c.id = a.category_id
+                WHERE a.user_id = ? AND s.status = 'COMPLETED' AND s.type <> 'TRIAL'
+                  AND (s.finished_at AT TIME ZONE ?)::date BETWEEN ? AND ?
+                GROUP BY c.code""",
+                rs -> {
+                    byCategory.put(rs.getString("category"), new CategoryWeek(rs.getInt("sessions"),
+                            rs.getDouble("accuracy"), rs.getInt("level")));
+                },
+                userId, zone.getId(), from, to);
+        return byCategory;
+    }
+
+    record CategoryWeek(int sessions, double accuracy, int level) {
+    }
+
     record CategoryPeriod(String category, LocalDate periodStart, double accuracy, double avgLevel, int sessions) {
     }
 

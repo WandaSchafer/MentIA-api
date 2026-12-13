@@ -793,6 +793,34 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /progress/weekly:
+    get:
+      tags: [Progreso]
+      operationId: getWeeklySummary
+      summary: Resumen de la semana contra la semana anterior (E2-15)
+      description: |
+        Semana de lunes a domingo en la zona horaria de actividad, comparada solo con la semana anterior de la misma
+        persona, nunca con otras. Cuenta las sesiones completadas (sin las de probar un juego) por el dia en que
+        terminaron. Los minutos son tiempo jugado: la suma de los tiempos de respuesta.
+      parameters:
+        - name: week
+          in: query
+          description: Cualquier dia de la semana pedida. Sin este parametro, la semana actual. No puede ser futura.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Resumen semanal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklySummary'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /progress/categories:
     get:
       tags: [Progreso]
@@ -2150,6 +2178,69 @@ components:
                 type: number
               sessions:
                 type: integer
+
+    WeeklySummary:
+      type: object
+      required: [weekStart, weekEnd, current, previous, categories]
+      properties:
+        weekStart:
+          type: string
+          format: date
+          description: Lunes de la semana
+        weekEnd:
+          type: string
+          format: date
+          description: Domingo de la semana
+        current:
+          $ref: '#/components/schemas/WeekTotals'
+        previous:
+          $ref: '#/components/schemas/WeekTotals'
+        categories:
+          type: array
+          description: Areas jugadas en alguna de las dos semanas, ordenadas por codigo
+          items:
+            type: object
+            required: [category, current, previous]
+            properties:
+              category:
+                type: string
+              current:
+                $ref: '#/components/schemas/WeekArea'
+              previous:
+                $ref: '#/components/schemas/WeekArea'
+
+    WeekTotals:
+      type: object
+      required: [sessions, minutes, activeDays, goalDaysMet, accuracy]
+      properties:
+        sessions:
+          type: integer
+        minutes:
+          type: integer
+          description: Tiempo jugado, redondeado a minutos
+        activeDays:
+          type: integer
+        goalDaysMet:
+          type: integer
+          description: Dias en que cumplio la meta diaria que regia ese dia
+        accuracy:
+          type: number
+          nullable: true
+          description: Precision promedio de los intentos. Null si no hubo intentos.
+
+    WeekArea:
+      type: object
+      required: [sessions, accuracy, level]
+      properties:
+        sessions:
+          type: integer
+        accuracy:
+          type: number
+          nullable: true
+        level:
+          type: integer
+          nullable: true
+          description: Nivel del ultimo intento de la semana en esa area. Null si no la jugo.
 
     GamificationState:
       type: object

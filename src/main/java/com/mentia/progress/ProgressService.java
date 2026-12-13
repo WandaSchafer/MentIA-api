@@ -1,6 +1,7 @@
 package com.mentia.progress;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -8,9 +9,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.TreeSet;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
+import java.time.temporal.TemporalAdjusters;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +24,7 @@ import com.mentia.progress.dto.CategoryProgress;
 import com.mentia.progress.dto.DailyGoalLevel;
 import com.mentia.progress.dto.ProgressSummary;
 import com.mentia.progress.dto.SessionHistoryPage;
+import com.mentia.progress.dto.WeeklySummary;
 
 /**
  * Historial y progreso (BACK-14). Todo compara al usuario consigo mismo: no hay rankings ni promedios de otros.
@@ -118,6 +122,65 @@ public class ProgressService {
             return OptionalInt.empty();
         }
         return OptionalInt.of(hours.get((hours.size() - 1) / 2));
+    }
+
+    /**
+     * Resumen de la semana (lunes a domingo, en la zona de actividad) que contiene {@code day}, contra la semana
+     * anterior de la misma persona (E2-15). Sin {@code day}, la semana actual. No acepta semanas futuras.
+     */
+    @Transactional(readOnly = true)
+    public WeeklySummary weekly(UUID userId, LocalDate day) {
+        ZoneId zone = properties.timeZone();
+        LocalDate today = LocalDate.now(clock.withZone(zone));
+        LocalDate reference = day != null ? day : today;
+        if (reference.isAfter(today)) {
+            throw new FieldValidationException("week", "La semana no puede ser futura");
+        }
+        LocalDate start = reference.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate end = start.plusDays(6);
+        LocalDate previousStart = start.minusWeeks(1);
+        LocalDate previousEnd = start.minusDays(1);
+
+        Map<LocalDate, Integer> completed = queries.completedPerDay(userId, zone, previousStart);
+        TreeMap<LocalDate, DailyGoalLevel> goals = queries.dailyGoals(userId);
+        WeeklySummary.Week current = week(queries.weekTotals(userId, zone, start, end),
+                goalDaysMet(completed, goals, start, end));
+        WeeklySummary.Week previous = week(queries.weekTotals(userId, zone, previousStart, previousEnd),
+                goalDaysMet(completed, goals, previousStart, previousEnd));
+
+        Map<String, ProgressQueries.CategoryWeek> now = queries.categoryWeek(userId, zone, start, end);
+        Map<String, ProgressQueries.CategoryWeek> before = queries.categoryWeek(userId, zone, previousStart,
+                previousEnd);
+        TreeSet<String> codes = new TreeSet<>(now.keySet());
+        codes.addAll(before.keySet());
+        List<WeeklySummary.CategoryWeek> categories = new ArrayList<>();
+        for (String code : codes) {
+            categories.add(new WeeklySummary.CategoryWeek(code, area(now.get(code)), area(before.get(code))));
+        }
+        return new WeeklySummary(start, end, current, previous, categories);
+    }
+
+    private int goalDaysMet(Map<LocalDate, Integer> completed, TreeMap<LocalDate, DailyGoalLevel> goals,
+            LocalDate from, LocalDate to) {
+        int met = 0;
+        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+            Map.Entry<LocalDate, DailyGoalLevel> entry = goals.floorEntry(d);
+            DailyGoalLevel goal = entry != null ? entry.getValue() : properties.defaultDailyGoal();
+            if (completed.getOrDefault(d, 0) >= properties.sessionsFor(goal)) {
+                met++;
+            }
+        }
+        return met;
+    }
+
+    private static WeeklySummary.Week week(ProgressQueries.WeekTotals totals, int goalDaysMet) {
+        return new WeeklySummary.Week(totals.sessions(), (int) Math.round(totals.totalMs() / 60_000.0),
+                totals.activeDays(), goalDaysMet, totals.accuracy());
+    }
+
+    private static WeeklySummary.Area area(ProgressQueries.CategoryWeek row) {
+        return row == null ? WeeklySummary.Area.EMPTY
+                : new WeeklySummary.Area(row.sessions(), row.accuracy(), row.level());
     }
 
     /** Racha y meta de hoy, con la meta que regía cada día. Se mira un año hacia atrás como máximo. */
