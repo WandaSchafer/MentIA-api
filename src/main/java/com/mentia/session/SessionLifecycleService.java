@@ -24,6 +24,7 @@ import com.mentia.attempt.dto.AttemptOutcome;
 import com.mentia.catalog.CatalogService;
 import com.mentia.engine.AdaptationProperties;
 import com.mentia.engine.DifficultyEngine;
+import com.mentia.performance.PaceService;
 import com.mentia.performance.PerformanceService;
 import com.mentia.performance.dto.CategoryOutcome;
 import com.mentia.performance.dto.PerformanceSnapshot;
@@ -57,11 +58,14 @@ public class SessionLifecycleService {
     private final ApplicationEventPublisher events;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final PaceService paceService;
 
     public SessionLifecycleService(SessionRepository repository, ObjectProvider<SessionRewardsQuery> rewardsQuery,
             SessionService sessionService, AttemptService attemptService,
             PerformanceService performanceService, CatalogService catalogService, DifficultyEngine difficultyEngine,
-            AdaptationProperties adaptation, ApplicationEventPublisher events, ObjectMapper objectMapper, Clock clock) {
+            AdaptationProperties adaptation, ApplicationEventPublisher events, ObjectMapper objectMapper, Clock clock,
+            PaceService paceService) {
+        this.paceService = paceService;
         this.repository = repository;
         this.rewardsQuery = rewardsQuery;
         this.sessionService = sessionService;
@@ -93,7 +97,9 @@ public class SessionLifecycleService {
         levelBefore.keySet().forEach(category -> byCategory.put(category, new ArrayList<>()));
         outcomes.forEach(o -> byCategory.computeIfAbsent(o.categoryId(), c -> new ArrayList<>()).add(o));
 
+        Map<UUID, List<Double>> timeRatios = timeRatios(session, byCategory);
         boolean assessment = session.getType() == SessionType.INITIAL_ASSESSMENT;
+        Map<UUID, PaceService.Change> pace;
         Map<UUID, Integer> levelAfter = new LinkedHashMap<>();
         Map<UUID, Integer> progressBefore = new HashMap<>();
         Map<UUID, Integer> progressAfter = new HashMap<>();
@@ -101,9 +107,10 @@ public class SessionLifecycleService {
             levelAfter.putAll(performanceService.applyInitialAssessment(userId, accuracies(byCategory)));
             performanceService.current(userId).forEach((category, snapshot) ->
                     progressAfter.put(category, snapshot.levelProgress()));
+            pace = paceService.calibrate(userId, timeRatios);
         } else {
             Map<UUID, PerformanceSnapshot> current = performanceService.current(userId);
-            Map<UUID, DifficultyEngine.Decision> decisions = adaptLevels(session, levelBefore, current, byCategory);
+            Map<UUID, DifficultyEngine.Decision> decisions = adaptLevels(levelBefore, current, byCategory, timeRatios);
             Map<UUID, CategoryOutcome> sessionOutcomes = new LinkedHashMap<>();
             decisions.forEach((category, decision) -> {
                 levelAfter.put(category, decision.level());
@@ -115,6 +122,10 @@ public class SessionLifecycleService {
                         decision.level(), decision.progress()));
             });
             performanceService.recordSession(userId, sessionOutcomes);
+            Map<UUID, PaceService.SessionSample> samples = new LinkedHashMap<>();
+            byCategory.forEach((category, list) -> samples.put(category,
+                    new PaceService.SessionSample(timeRatios.get(category), meanAccuracy(list))));
+            pace = paceService.adjust(userId, samples);
         }
 
         List<CategoryResult> categories = new ArrayList<>();
@@ -123,9 +134,11 @@ public class SessionLifecycleService {
             String code = catalogService.categoryCode(categoryId);
             int before = levelBefore.getOrDefault(categoryId, levelAfter.get(categoryId));
             int after = levelAfter.getOrDefault(categoryId, before);
+            PaceService.Change paceChange = pace.get(categoryId);
             categories.add(new CategoryResult(code, categoryOutcomes.size(), meanAccuracy(categoryOutcomes),
                     meanResponseTime(categoryOutcomes), before, after, progressBefore.get(categoryId),
-                    progressAfter.get(categoryId)));
+                    progressAfter.get(categoryId), paceChange != null ? paceChange.before() : null,
+                    paceChange != null ? paceChange.after() : null));
             adaptations.add(Adaptation.between(code, before, after));
         });
 
@@ -197,26 +210,45 @@ public class SessionLifecycleService {
      * Nivel y progreso con los que sigue cada categoría según el motor adaptativo (BACK-10): cada actividad suma o
      * resta puntos sobre el progreso con el que la categoría llegó a la sesión.
      */
-    private Map<UUID, DifficultyEngine.Decision> adaptLevels(TrainingSession session, Map<UUID, Integer> levelBefore,
-            Map<UUID, PerformanceSnapshot> current, Map<UUID, List<AttemptOutcome>> byCategory) {
-        Map<UUID, Integer> targetByItem = new HashMap<>();
-        session.getItems().forEach(item -> {
-            if (item.getTargetResponseMs() != null) {
-                targetByItem.put(item.getId(), item.getTargetResponseMs());
-            }
-        });
+    private Map<UUID, DifficultyEngine.Decision> adaptLevels(Map<UUID, Integer> levelBefore,
+            Map<UUID, PerformanceSnapshot> current, Map<UUID, List<AttemptOutcome>> byCategory,
+            Map<UUID, List<Double>> timeRatios) {
         Map<UUID, DifficultyEngine.Decision> decisions = new LinkedHashMap<>();
         byCategory.forEach((categoryId, list) -> {
-            List<DifficultyEngine.Activity> activities = list.stream()
-                    .map(o -> new DifficultyEngine.Activity(o.accuracy(), targetByItem.containsKey(o.sessionItemId())
-                            ? (double) o.responseTimeMs() / targetByItem.get(o.sessionItemId())
-                            : null))
-                    .toList();
+            List<Double> ratios = timeRatios.get(categoryId);
+            List<DifficultyEngine.Activity> activities = new ArrayList<>();
+            for (int i = 0; i < list.size(); i++) {
+                activities.add(new DifficultyEngine.Activity(list.get(i).accuracy(), ratios.get(i)));
+            }
             PerformanceSnapshot snapshot = current.get(categoryId);
             int progress = snapshot != null ? snapshot.levelProgress() : adaptation.levelProgress().start();
             decisions.put(categoryId, difficultyEngine.next(levelBefore.get(categoryId), progress, activities));
         });
         return decisions;
+    }
+
+    /**
+     * Por categoría, el cociente tiempo de respuesta / tiempo objetivo de cada intento, en el mismo orden que los
+     * intentos (null si el ítem no define tiempo objetivo). Lo usan el motor (nivel) y el ritmo.
+     */
+    private static Map<UUID, List<Double>> timeRatios(TrainingSession session,
+            Map<UUID, List<AttemptOutcome>> byCategory) {
+        Map<UUID, Integer> targetByItem = new HashMap<>();
+        session.getItems().forEach(item -> {
+            if (item.getTargetResponseMs() != null && item.getTargetResponseMs() > 0) {
+                targetByItem.put(item.getId(), item.getTargetResponseMs());
+            }
+        });
+        Map<UUID, List<Double>> ratios = new LinkedHashMap<>();
+        byCategory.forEach((category, list) -> {
+            List<Double> values = new ArrayList<>();
+            for (AttemptOutcome o : list) {
+                Integer target = targetByItem.get(o.sessionItemId());
+                values.add(target != null ? (double) o.responseTimeMs() / target : null);
+            }
+            ratios.put(category, values);
+        });
+        return ratios;
     }
 
     private static Map<UUID, List<Double>> accuracies(Map<UUID, List<AttemptOutcome>> byCategory) {

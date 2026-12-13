@@ -22,6 +22,11 @@ public class EngineConfig {
     }
 
     @Bean
+    PaceCalibrator paceCalibrator(PaceProperties pace) {
+        return new PaceCalibrator(pace);
+    }
+
+    @Bean
     SessionPlanner sessionPlanner(SelectionProperties selection, RotationPolicy rotation, RandomGenerator random) {
         return new SessionPlanner(selection, rotation, random);
     }

@@ -498,6 +498,13 @@ Decidido con Wanda (12/12/2026): el supervisado no se arma la cuenta solo, siemp
   - Convención: se escalan los parámetros cuyo nombre termina en `Ms`, la duración estimada y el tiempo objetivo. Cantidades y proporciones no cambian, así el ritmo no toca la dificultad del nivel. Un juego nuevo tiene que nombrar sus tiempos con `Ms` al final.
   - Se aplica en la generación de sesiones de entrenamiento. La evaluación inicial sigue en el ritmo de referencia, porque es la que lo va a calibrar.
   - `mentia.pace.*`: `default-multiplier: 1.0`, `min: 0.5` y `max: 3.0` como límites de seguridad. `GET /profile/performance` devuelve el `pace` de cada área.
+- Implementado así (segundo PR, sin migración): calibración y ajuste.
+  - Cada intento da un cociente `tiempo de respuesta / tiempo objetivo` (1 es justo el objetivo). Se usa la mediana por área, así un intento suelto no mueve el ritmo. La cuenta pura está en `engine/PaceCalibrator`; el motor de niveles usa los mismos cocientes.
+  - Evaluación inicial: el ritmo del área es la mediana, con piso `initial-min` (1,0: nunca se arranca con menos tiempo que el de referencia) y acotado a `[min, max]`.
+  - Después de cada sesión de entrenamiento: como los tiempos ya venían escalados, el ritmo observado es `ritmo actual × mediana`. El ritmo se acerca a ese valor en una fracción `rate` (0,5), con tope `max-step` (0,2) por sesión. No cambia si hay menos de `min-samples` (2) intentos con tiempo objetivo, si la mediana está a menos de `tolerance` (10 %) del objetivo, o si habría que acortar los tiempos y la precisión del área no llega a `speed-up-min-accuracy` (0,8).
+  - El resultado de la sesión muestra `paceBefore` y `paceAfter` por área, para que el cambio sea trazable.
+  - Límite actual: solo se calibra en juegos con tiempo objetivo (hoy Stroop, Odd one out y N-back). En las áreas sin ellos el ritmo queda en 1,0 hasta que esos juegos tengan tiempo objetivo o hasta E2-12, que mide cómo se responde y no solo cuánto se tarda.
+  - Los rangos por tipo de usuario (`USER`, `SUPERVISED`) quedan para el detalle por tipo de usuario: por ahora todos usan el mismo rango.
 
 #### E2-06 Desbloqueo de juegos por nivel
 - Cada persona arranca con 1 juego por área. En el nivel 3 del área elige 1 de 2 juegos nuevos; en el 6 se le habilita el que no eligió y se le ofrecen 2 más; después, cada 5 niveles, otro juego, modificador o tema.
