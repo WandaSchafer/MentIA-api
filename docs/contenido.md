@@ -166,6 +166,17 @@ En `metrics` van `length` (largo esperado) y `substitutions`, `omissions`, `inse
 
 El motor ya usa `accuracy` para subir o bajar de nivel, así que con el puntaje parcial un error chico pesa menos que uno grande. Los tipos de error quedan guardados en el intento para que el agente (E2-07) distinga "se confundió un número" de "perdió el orden".
 
+## Modificadores de nivel (E2-11)
+
+Un modificador cambia cómo se juega una ronda sin tocar los parámetros de dificultad. Cada uno es una fila de `modifiers`: código, nombre, desde qué nivel del área se puede usar, en qué juegos (`exercise_codes`) y sus parámetros. El motor elige como máximo uno por sesión (`mentia.modifiers.session-chance`) y nunca para el supervisado. El ítem lo recibe en `params`:
+
+| Modificador | Desde nivel | Juegos | Qué recibe el front |
+| --- | --- | --- | --- |
+| `MIRROR` (Espejo) | 10 | Secuencia inversa, secuencia auditiva, grilla espacial | `modifier: "MIRROR"`: la secuencia se responde en el orden contrario al normal del juego y la grilla se responde reflejada de izquierda a derecha |
+| `COUNTDOWN` (Contrarreloj) | 15 | Reconocimiento visual, grilla espacial, las dos secuencias | `modifier: "COUNTDOWN"` y `roundLimitMs`: tiempo para responder toda la ronda, el 60% de la duración estimada con un mínimo de 8 segundos |
+
+Odd one out, Stroop y N-back no llevan contrarreloj porque ya tienen tiempo propio desde el nivel 1. Sumar un modificador nuevo es una fila más su componente en el front; si el front no lo conoce, conviene dejarlo con `active = false`.
+
 ## Una mecánica nueva sí requiere código
 
 Agregar un `type` nuevo (por ejemplo, un juego de memoria asociativa) no es solo contenido: el front tiene que saber ejecutarlo. Hace falta:

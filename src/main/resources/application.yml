@@ -128,6 +128,11 @@ mentia:
     accuracy-bonus-threshold: 0.8
     # Pasar del nivel n al n+1 requiere xp-per-level-factor × n XP.
     xp-per-level-factor: 100
+  # Modificadores de nivel (E2-11): espejo y contrarreloj, como filas de la tabla modifiers. Como máximo uno por
+  # sesión y nunca para el supervisado.
+  modifiers:
+    enabled: true
+    session-chance: 0.3            # probabilidad de que una sesión lleve un modificador, si hay alguno posible
   # Misiones semanales (E2-09): cuántas se asignan cada lunes. El catálogo está en la tabla mission_templates.
   missions:
     per-week: 3

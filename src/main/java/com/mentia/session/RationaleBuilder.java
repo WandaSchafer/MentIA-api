@@ -19,6 +19,7 @@ final class RationaleBuilder {
     static final String LEVEL_DOWN = "LEVEL_DOWN";
     static final String VARIETY_ROTATION = "VARIETY_ROTATION";
     static final String TRIAL = "TRIAL";
+    static final String MODIFIER = "MODIFIER";
 
     private RationaleBuilder() {
     }
@@ -73,6 +74,13 @@ final class RationaleBuilder {
 
     private static String name(Map<String, String> names, String code) {
         return names.getOrDefault(code, code).toLowerCase(Locale.ROOT);
+    }
+
+    /** Motivo del modificador de la sesión (E2-11). */
+    static void addModifier(List<Map<String, Object>> rationale, String categoryCode, String modifierName,
+            String exerciseName) {
+        rationale.add(entry(MODIFIER, categoryCode, "Hoy " + exerciseName + " viene con un desafío: "
+                + modifierName.toLowerCase(Locale.ROOT) + "."));
     }
 
     /** Motivo de una sesión de prueba (E2-06). */
