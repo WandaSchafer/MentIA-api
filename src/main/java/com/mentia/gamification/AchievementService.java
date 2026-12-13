@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
@@ -37,9 +38,14 @@ public class AchievementService {
     private final UserAchievementRepository userAchievements;
     private final UserProgressRepository progressRepository;
     private final Clock clock;
+    private final UnlockService unlockService;
+    private final ObjectProvider<TrainingRecordQuery> trainingRecord;
 
     public AchievementService(AchievementRepository achievements, UserAchievementRepository userAchievements,
-            UserProgressRepository progressRepository, Clock clock) {
+            UserProgressRepository progressRepository, Clock clock, UnlockService unlockService,
+            ObjectProvider<TrainingRecordQuery> trainingRecord) {
+        this.unlockService = unlockService;
+        this.trainingRecord = trainingRecord;
         this.achievements = achievements;
         this.userAchievements = userAchievements;
         this.progressRepository = progressRepository;
@@ -55,11 +61,18 @@ public class AchievementService {
         }
         event.categoriesPracticed().forEach(code -> userAchievements.markCategoryPracticed(event.userId(), code));
 
+        // La racha y las sesiones perfectas se leen con SQL: antes se baja a la base la sesión recién cerrada.
+        userAchievements.flush();
         UserProgress progress = progressRepository.findById(event.userId()).orElse(null);
+        TrainingRecordQuery source = trainingRecord.getIfAvailable();
+        TrainingRecordQuery.Record record = source != null ? source.record(event.userId())
+                : TrainingRecordQuery.Record.EMPTY;
         AchievementRules.Stats stats = new AchievementRules.Stats(
                 progress != null ? progress.getSessionsCompleted() : 0,
                 progress != null ? progress.getLevel() : 1,
-                userAchievements.countCategoriesPracticed(event.userId()));
+                userAchievements.countCategoriesPracticed(event.userId()),
+                record.streakDays(), record.perfectSessions(), unlockService.unlockedCount(event.userId()),
+                record.goalDaysMet());
 
         Instant now = Instant.now(clock);
         for (Achievement achievement : achievements.findByActiveTrueOrderByPosition()) {
@@ -77,7 +90,7 @@ public class AchievementService {
         userAchievements.findByIdUserId(userId).forEach(u -> unlocked.put(u.getAchievementCode(), u.getUnlockedAt()));
         return achievements.findByActiveTrueOrderByPosition().stream()
                 .map(a -> new AchievementResponse(a.getCode(), a.getName(), a.getDescription(),
-                        unlocked.containsKey(a.getCode()), unlocked.get(a.getCode())))
+                        unlocked.containsKey(a.getCode()), unlocked.get(a.getCode()), a.getFamily(), a.getTier()))
                 .toList();
     }
 

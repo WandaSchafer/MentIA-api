@@ -2271,3 +2271,14 @@ components:
           type: string
           format: date-time
           nullable: true
+        family:
+          type: string
+          nullable: true
+          description: |
+            Familia del logro por escalones (E2-16): STREAK, PERFECT_SESSIONS, GAMES_UNLOCKED o GOALS_MET.
+            Null en los logros sueltos. Es dato: pueden sumarse familias nuevas.
+        tier:
+          type: string
+          enum: [BRONZE, SILVER, GOLD]
+          nullable: true
+          description: Escalon dentro de la familia. Null en los logros sueltos.
