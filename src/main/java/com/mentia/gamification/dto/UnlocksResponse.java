@@ -14,8 +14,9 @@ public record UnlocksResponse(List<Area> categories) {
     /**
      * @param unlockLevel nivel del área en el que se desbloquea, o null si el juego está abierto para todos
      * @param source      por qué lo tiene desbloqueado, o null si no lo tiene
+     * @param trialAvailable si todavía puede probarlo una vez (está bloqueado y no completó la prueba)
      */
     public record Game(String exerciseCode, String name, boolean unlocked, Integer unlockLevel, UnlockSource source,
-            Instant unlockedAt) {
+            Instant unlockedAt, boolean trialAvailable) {
     }
 }

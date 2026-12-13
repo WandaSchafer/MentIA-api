@@ -99,6 +99,8 @@ public class SessionLifecycleService {
 
         Map<UUID, List<Double>> timeRatios = timeRatios(session, byCategory);
         boolean assessment = session.getType() == SessionType.INITIAL_ASSESSMENT;
+        // Probar una vez un juego bloqueado (E2-06) no mueve nivel, progreso ni ritmo.
+        boolean trial = session.getType() == SessionType.TRIAL;
         Map<UUID, PaceService.Change> pace;
         Map<UUID, Integer> levelAfter = new LinkedHashMap<>();
         Map<UUID, Integer> progressBefore = new HashMap<>();
@@ -108,6 +110,8 @@ public class SessionLifecycleService {
             performanceService.current(userId).forEach((category, snapshot) ->
                     progressAfter.put(category, snapshot.levelProgress()));
             pace = paceService.calibrate(userId, timeRatios);
+        } else if (trial) {
+            pace = Map.of();
         } else {
             Map<UUID, PerformanceSnapshot> current = performanceService.current(userId);
             Map<UUID, DifficultyEngine.Decision> decisions = adaptLevels(levelBefore, current, byCategory, timeRatios);

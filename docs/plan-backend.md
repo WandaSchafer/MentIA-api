@@ -521,7 +521,11 @@ Decidido con Wanda (12/12/2026): el supervisado no se arma la cuenta solo, siemp
   - Los desbloqueos se ponen al día cada vez que se generan sesiones o se consulta `GET /unlocks`, en `gamification/UnlockService`. La sesión los pide por la interfaz `session/PlayableExercisesQuery`, sin depender de gamificación.
   - La evaluación inicial no cambia: usa los mismos juegos para todos, para que sea comparable.
   - Como al arrancar hay un solo juego por área, el armado de sesión ahora permite repetir un juego (con otra semilla y otro contenido), solo después de usar todos los de su área y hasta `mentia.engine.selection.max-per-exercise` (3) veces por sesión. Antes nunca se repetía.
-  - Queda para la segunda parte: elegir 1 de 2 (`choice_group`), marcar el juego nuevo y darle más peso, y "probar una vez". Elegir entre dos necesita más juegos por área que los de hoy.
+  - Quedan para después: elegir 1 de 2 (`choice_group`) y marcar el juego nuevo con más peso. Elegir entre dos necesita más juegos por área que los de hoy.
+- Implementado así (segundo PR, migración `V23__trial_sessions.sql`): probar una vez.
+  - Nuevo tipo de sesión `TRIAL`: un solo ítem del juego bloqueado, en el nivel en el que se desbloquea y con el ritmo del área. Se juega con los endpoints de sesiones de siempre. `POST /unlocks/{exerciseCode}/trial` la crea (o retoma la abierta del mismo juego).
+  - Al completarla no cambian nivel, progreso ni ritmo, y no suma XP, logros ni racha (gamificación y progreso ignoran `TRIAL`). No hace falta tabla nueva: la prueba se gasta al completar una sesión `TRIAL` con ese juego. Abandonarla no la gasta.
+  - `GET /unlocks` suma `trialAvailable` por juego. Errores: `GAME_NOT_FOUND` (404), `GAME_ALREADY_UNLOCKED` y `TRIAL_USED` (409).
 
 #### E2-13 Accesibilidad de colores
 Pedido de Wanda (13/12/2026): quien no distingue bien algunos colores tiene que poder jugar en igualdad de condiciones.

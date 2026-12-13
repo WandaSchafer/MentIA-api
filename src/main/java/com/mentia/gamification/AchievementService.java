@@ -21,6 +21,7 @@ import com.mentia.gamification.domain.UserAchievement;
 import com.mentia.gamification.domain.UserProgress;
 import com.mentia.gamification.dto.AchievementResponse;
 import com.mentia.session.SessionCompletedEvent;
+import com.mentia.session.domain.SessionType;
 import com.mentia.session.dto.SessionResultResponse.AchievementRef;
 
 /**
@@ -49,6 +50,9 @@ public class AchievementService {
     @Order(GamificationService.XP_LISTENER_ORDER + 1)
     @Transactional
     public void onSessionCompleted(SessionCompletedEvent event) {
+        if (event.type() == SessionType.TRIAL) {
+            return; // Probar un juego bloqueado no suma XP ni logros (E2-06).
+        }
         event.categoriesPracticed().forEach(code -> userAchievements.markCategoryPracticed(event.userId(), code));
 
         UserProgress progress = progressRepository.findById(event.userId()).orElse(null);

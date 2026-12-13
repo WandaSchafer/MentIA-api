@@ -12,12 +12,15 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.mentia.catalog.CatalogService;
 import com.mentia.catalog.dto.CategoryRef;
 import com.mentia.catalog.dto.ExerciseDefinition;
+import com.mentia.common.error.ApiException;
+import com.mentia.common.error.ErrorCode;
 import com.mentia.engine.EngineProperties;
 import com.mentia.gamification.domain.UnlockRule;
 import com.mentia.gamification.domain.UnlockSource;
@@ -25,6 +28,7 @@ import com.mentia.gamification.domain.UserUnlock;
 import com.mentia.gamification.dto.UnlocksResponse;
 import com.mentia.performance.PerformanceService;
 import com.mentia.session.PlayableExercisesQuery;
+import com.mentia.session.TrialSessionService;
 
 /**
  * Desbloqueo de juegos por nivel del área (E2-06). Las reglas son filas de {@code unlock_rules}: un juego se
@@ -40,10 +44,12 @@ public class UnlockService implements PlayableExercisesQuery {
     private final CatalogService catalogService;
     private final EngineProperties engine;
     private final Clock clock;
+    private final TrialSessionService trialSessions;
 
     public UnlockService(UnlockRuleRepository rules, UserUnlockRepository unlocks,
             PerformanceService performanceService, CatalogService catalogService, EngineProperties engine,
-            Clock clock) {
+            Clock clock, TrialSessionService trialSessions) {
+        this.trialSessions = trialSessions;
         this.rules = rules;
         this.unlocks = unlocks;
         this.performanceService = performanceService;
@@ -81,14 +87,42 @@ public class UnlockService implements PlayableExercisesQuery {
             for (ExerciseDefinition exercise : catalogService.activeExercises(category.code())) {
                 UnlockRule rule = byExercise.get(exercise.id());
                 UserUnlock unlock = unlocked.get(exercise.id());
-                games.add(new UnlocksResponse.Game(exercise.code(), exercise.name(), rule == null || unlock != null,
+                boolean isUnlocked = rule == null || unlock != null;
+                games.add(new UnlocksResponse.Game(exercise.code(), exercise.name(), isUnlocked,
                         rule != null ? rule.getMinLevel() : null, unlock != null ? unlock.getSource() : null,
-                        unlock != null ? unlock.getUnlockedAt() : null));
+                        unlock != null ? unlock.getUnlockedAt() : null,
+                        !isUnlocked && !trialSessions.hasCompletedTrial(userId, exercise.id())));
             }
             areas.add(new UnlocksResponse.Area(category.code(),
                     levels.getOrDefault(category.id(), engine.levelMin()), games));
         }
         return new UnlocksResponse(areas);
+    }
+
+    /**
+     * Probar una vez un juego bloqueado: una sesión de un ítem en el nivel en el que se desbloquea. Se puede pedir
+     * de nuevo mientras no la complete (abandonarla no gasta la prueba).
+     */
+    @Transactional
+    public TrialSessionService.Started startTrial(UUID userId, String exerciseCode) {
+        ExerciseDefinition exercise = catalogService.activeMvpCategories().stream()
+                .flatMap(c -> catalogService.activeExercises(c.code()).stream())
+                .filter(e -> e.code().equals(exerciseCode))
+                .findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.GAME_NOT_FOUND,
+                        "No encontramos ese juego."));
+        Map<UUID, UnlockRule> byExercise = rulesByExercise();
+        Map<UUID, UserUnlock> unlocked = sync(userId, byExercise, levels(userId));
+        UnlockRule rule = byExercise.get(exercise.id());
+        if (rule == null || unlocked.containsKey(exercise.id())) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.GAME_ALREADY_UNLOCKED,
+                    "Ese juego ya lo tenés desbloqueado.");
+        }
+        if (trialSessions.hasCompletedTrial(userId, exercise.id())) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.TRIAL_USED,
+                    "Ya probaste este juego. Se desbloquea en el nivel " + rule.getMinLevel() + ".");
+        }
+        return trialSessions.start(userId, exercise, rule.getMinLevel());
     }
 
     /** Desbloquea los juegos cuyo nivel ya alcanzó en su área y devuelve todos sus desbloqueos por juego. */

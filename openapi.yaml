@@ -11,7 +11,8 @@ info:
     - Los errores usan `application/problem+json` (RFC 7807) con un campo `code` estable.
     - Codigos de error usados: VALIDATION_ERROR, USERNAME_TAKEN, INVALID_CREDENTIALS, INVALID_RECOVERY,
       UNAUTHORIZED, FORBIDDEN, ASSESSMENT_REQUIRED, SESSION_NOT_FOUND, SESSION_STATE_INVALID, ITEM_NOT_IN_SESSION,
-      ATTEMPT_CONFLICT, PROFILE_NOT_AVAILABLE, INVALID_INVITE, SUPERVISION_LIMIT, LINK_EXISTS, LINK_NOT_FOUND.
+      ATTEMPT_CONFLICT, PROFILE_NOT_AVAILABLE, INVALID_INVITE, SUPERVISION_LIMIT, LINK_EXISTS, LINK_NOT_FOUND,
+      GAME_NOT_FOUND, GAME_ALREADY_UNLOCKED, TRIAL_USED.
     - Los endpoints marcados "solo ADMIN" requieren ese rol; con rol USER responden 403 FORBIDDEN.
     - Perfiles (E2-02): el JWT lleva el perfil activo (`USER`, `SUPERVISED`, `SUPERVISOR` o `ADMIN`). Los endpoints
       de entrenamiento (todo salvo `/auth/**` y `/admin/**`) responden 403 FORBIDDEN con el perfil `SUPERVISOR`:
@@ -835,6 +836,44 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /unlocks/{exerciseCode}/trial:
+    post:
+      tags: [Gamificacion]
+      operationId: startTrial
+      summary: Probar una vez un juego bloqueado (E2-06)
+      description: |
+        Crea una sesion `TRIAL` con un solo item del juego, en el nivel en el que se desbloquea y con el ritmo del
+        area. Se juega con los mismos endpoints de sesiones. Al completarla no cambian el nivel, el ritmo, la XP, los
+        logros ni la racha. La prueba se gasta al completarla: si se abandona, se puede pedir otra vez. Si hay una
+        prueba abierta del mismo juego, se devuelve con 200; una abierta de otro juego se abandona.
+        404 `GAME_NOT_FOUND` si el juego no existe o no esta activo, 409 `GAME_ALREADY_UNLOCKED` si ya lo tiene y
+        409 `TRIAL_USED` si ya completo la prueba.
+      parameters:
+        - name: exerciseCode
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Prueba abierta que se retoma
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '201':
+          description: Prueba creada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
   /notifications/push-config:
     get:
       tags: [Notificaciones]
@@ -1468,7 +1507,8 @@ components:
 
     SessionType:
       type: string
-      enum: [INITIAL_ASSESSMENT, TRAINING]
+      enum: [INITIAL_ASSESSMENT, TRAINING, TRIAL]
+      description: TRIAL es probar una vez un juego bloqueado (E2-06); no mueve nivel, ritmo, XP ni racha.
 
     SessionStatus:
       type: string
@@ -1541,7 +1581,7 @@ components:
       properties:
         code:
           type: string
-          enum: [FOCUS_LOWER_PERFORMANCE, LEVEL_UP, LEVEL_KEEP, LEVEL_DOWN, VARIETY_ROTATION]
+          enum: [FOCUS_LOWER_PERFORMANCE, LEVEL_UP, LEVEL_KEEP, LEVEL_DOWN, VARIETY_ROTATION, TRIAL]
         category:
           type: string
           nullable: true
@@ -1773,7 +1813,7 @@ components:
 
     UnlockGame:
       type: object
-      required: [exerciseCode, name, unlocked]
+      required: [exerciseCode, name, unlocked, trialAvailable]
       properties:
         exerciseCode:
           type: string
@@ -1796,6 +1836,9 @@ components:
           type: string
           format: date-time
           nullable: true
+        trialAvailable:
+          type: boolean
+          description: Si todavia puede probarlo una vez (esta bloqueado y no completo la prueba).
 
     Adaptation:
       type: object

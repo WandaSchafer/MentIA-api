@@ -18,6 +18,7 @@ final class RationaleBuilder {
     static final String LEVEL_UP = "LEVEL_UP";
     static final String LEVEL_DOWN = "LEVEL_DOWN";
     static final String VARIETY_ROTATION = "VARIETY_ROTATION";
+    static final String TRIAL = "TRIAL";
 
     private RationaleBuilder() {
     }
@@ -72,6 +73,12 @@ final class RationaleBuilder {
 
     private static String name(Map<String, String> names, String code) {
         return names.getOrDefault(code, code).toLowerCase(Locale.ROOT);
+    }
+
+    /** Motivo de una sesión de prueba (E2-06). */
+    static List<Map<String, Object>> trial(String categoryCode, String exerciseName, int unlockLevel) {
+        return List.of(entry(TRIAL, categoryCode, "Probá " + exerciseName + " antes de desbloquearlo. Se desbloquea en"
+                + " el nivel " + unlockLevel + " y esta partida no cambia tu nivel."));
     }
 
     private static Map<String, Object> entry(String code, String category, String message) {
