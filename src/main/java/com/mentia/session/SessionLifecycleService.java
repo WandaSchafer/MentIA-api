@@ -59,12 +59,14 @@ public class SessionLifecycleService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final PaceService paceService;
+    private final SessionFeedbackService feedbackService;
 
     public SessionLifecycleService(SessionRepository repository, ObjectProvider<SessionRewardsQuery> rewardsQuery,
             SessionService sessionService, AttemptService attemptService,
             PerformanceService performanceService, CatalogService catalogService, DifficultyEngine difficultyEngine,
             AdaptationProperties adaptation, ApplicationEventPublisher events, ObjectMapper objectMapper, Clock clock,
-            PaceService paceService) {
+            PaceService paceService, SessionFeedbackService feedbackService) {
+        this.feedbackService = feedbackService;
         this.paceService = paceService;
         this.repository = repository;
         this.rewardsQuery = rewardsQuery;
@@ -152,7 +154,7 @@ public class SessionLifecycleService {
                 SessionStatus.COMPLETED, session.getItems().size(), outcomes.size(), correct,
                 outcomes.size() - correct, accuracy,
                 outcomes.stream().mapToLong(AttemptOutcome::responseTimeMs).sum(), categories, adaptations,
-                comparison(userId, session.getType(), accuracy), null);
+                comparison(userId, session.getType(), accuracy), null, null);
 
         // Primero se cierra la sesión y se avisa; después se leen las recompensas que dejaron los listeners.
         session.complete(now, objectMapper.convertValue(result, MAP));
@@ -169,9 +171,11 @@ public class SessionLifecycleService {
             Optional<SessionResultResponse.Rewards> earned = rewards.rewardsFor(sessionId);
             if (earned.isPresent()) {
                 result = result.withGamification(earned.get());
-                session.replaceResult(objectMapper.convertValue(result, MAP));
             }
         }
+        // E2-17: la sesión ya está cerrada, así que la IA se llama entre sesiones. Nunca cambia el entrenamiento.
+        result = result.withFeedback(feedbackService.feedback(userId, result));
+        session.replaceResult(objectMapper.convertValue(result, MAP));
         return result;
     }
 

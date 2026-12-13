@@ -23,11 +23,17 @@ public record SessionResultResponse(
         List<CategoryResult> categories,
         List<Adaptation> adaptations,
         Comparison comparison,
-        Rewards gamification) {
+        Rewards gamification,
+        Feedback feedback) {
 
     public SessionResultResponse withGamification(Rewards rewards) {
         return new SessionResultResponse(sessionId, type, status, itemsTotal, itemsCompleted, correctCount, errorCount,
-                accuracy, totalTimeMs, categories, adaptations, comparison, rewards);
+                accuracy, totalTimeMs, categories, adaptations, comparison, rewards, feedback);
+    }
+
+    public SessionResultResponse withFeedback(Feedback line) {
+        return new SessionResultResponse(sessionId, type, status, itemsTotal, itemsCompleted, correctCount, errorCount,
+                accuracy, totalTimeMs, categories, adaptations, comparison, gamification, line);
     }
 
     /**
@@ -70,5 +76,28 @@ public record SessionResultResponse(
     }
 
     public record AchievementRef(String code, String name) {
+    }
+
+    /**
+     * Feedback de una línea (E2-17), comparado solo con la misma persona. {@code kind} dice de qué habla y
+     * {@code source} si el texto salió de la IA o de las reglas.
+     */
+    public record Feedback(String text, FeedbackKind kind, FeedbackSource source) {
+    }
+
+    public enum FeedbackKind {
+        LEVEL_UP,
+        FASTER,
+        MORE_ACCURATE,
+        PERFECT,
+        ADJUSTED,
+        STEADY,
+        ASSESSMENT,
+        TRIAL
+    }
+
+    public enum FeedbackSource {
+        RULES,
+        AI
     }
 }
