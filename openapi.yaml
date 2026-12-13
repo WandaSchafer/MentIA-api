@@ -873,6 +873,25 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /missions:
+    get:
+      tags: [Gamificacion]
+      operationId: getWeeklyMissions
+      summary: Misiones de esta semana (E2-09)
+      description: |
+        La primera vez que se piden en la semana (lunes a domingo, en la zona horaria de actividad) se asignan
+        `mentia.missions.per-week` misiones del catalogo, que quedan fijas hasta el domingo. El progreso se calcula
+        con las sesiones completadas de la semana de la misma persona, sin las de probar un juego.
+      responses:
+        '200':
+          description: Misiones de la semana
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyMissions'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /achievements:
     get:
       tags: [Gamificacion]
@@ -2196,6 +2215,40 @@ components:
                 type: number
               sessions:
                 type: integer
+
+    WeeklyMissions:
+      type: object
+      required: [weekStart, weekEnd, missions]
+      properties:
+        weekStart:
+          type: string
+          format: date
+        weekEnd:
+          type: string
+          format: date
+        missions:
+          type: array
+          items:
+            type: object
+            required: [code, title, description, progress, target, completed, completedAt]
+            properties:
+              code:
+                type: string
+              title:
+                type: string
+              description:
+                type: string
+              progress:
+                type: integer
+                description: Avance en la semana, sin pasar de target
+              target:
+                type: integer
+              completed:
+                type: boolean
+              completedAt:
+                type: string
+                format: date-time
+                nullable: true
 
     WeeklySummary:
       type: object

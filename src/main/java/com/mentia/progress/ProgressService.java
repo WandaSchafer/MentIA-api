@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.mentia.common.error.FieldValidationException;
 import com.mentia.gamification.GamificationService;
+import com.mentia.gamification.MissionActivityQuery;
 import com.mentia.gamification.TrainingRecordQuery;
 import com.mentia.progress.dto.CategoryProgress;
 import com.mentia.progress.dto.DailyGoalLevel;
@@ -31,7 +32,7 @@ import com.mentia.progress.dto.WeeklySummary;
  * Historial y progreso (BACK-14). Todo compara al usuario consigo mismo: no hay rankings ni promedios de otros.
  */
 @Service
-public class ProgressService implements TrainingRecordQuery {
+public class ProgressService implements TrainingRecordQuery, MissionActivityQuery {
 
     /** Rango por defecto de la evolución por categoría cuando no se indica {@code from}. */
     static final int DEFAULT_WEEKS = 12;
@@ -98,6 +99,26 @@ public class ProgressService implements TrainingRecordQuery {
     /** Zona en la que se cuentan los días de actividad y de racha. */
     public ZoneId timeZone() {
         return properties.timeZone();
+    }
+
+    @Override
+    public ZoneId zone() {
+        return properties.timeZone();
+    }
+
+    /** Actividad de la persona en el rango, para las misiones semanales (E2-09). */
+    @Override
+    @Transactional(readOnly = true)
+    public MissionActivityQuery.Activity activity(UUID userId, LocalDate from, LocalDate to) {
+        ProgressQueries.WeekTotals totals = queries.weekTotals(userId, properties.timeZone(), from, to);
+        return new MissionActivityQuery.Activity(totals.sessions(), totals.activeDays(),
+                queries.perfectSessions(userId, properties.timeZone(), from, to));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int categoryItems(UUID userId, LocalDate from, LocalDate to, String category, double minAccuracy) {
+        return queries.categoryItems(userId, properties.timeZone(), from, to, category, minAccuracy);
     }
 
     /** Racha vigente y si ya cumplió la meta de hoy: alcanza para decidir un recordatorio sin armar todo el resumen. */

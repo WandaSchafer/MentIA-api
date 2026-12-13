@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
-@EnableConfigurationProperties(GamificationProperties.class)
+@EnableConfigurationProperties({ GamificationProperties.class, MissionProperties.class })
 public class GamificationConfig {
 
     @Bean

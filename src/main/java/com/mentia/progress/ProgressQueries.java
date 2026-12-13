@@ -162,6 +162,31 @@ class ProgressQueries {
                     HAVING min(a.accuracy) >= 1) perfect""", Integer.class, userId);
     }
 
+    /** Sesiones de entrenamiento sin errores que terminaron entre {@code from} y {@code to} (E2-09). */
+    int perfectSessions(UUID userId, ZoneId zone, LocalDate from, LocalDate to) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM (
+                    SELECT s.id
+                    FROM training_sessions s
+                    JOIN attempts a ON a.session_id = s.id
+                    WHERE s.user_id = ? AND s.status = 'COMPLETED' AND s.type = 'TRAINING'
+                      AND (s.finished_at AT TIME ZONE ?)::date BETWEEN ? AND ?
+                    GROUP BY s.id
+                    HAVING min(a.accuracy) >= 1) perfect""", Integer.class, userId, zone.getId(), from, to);
+    }
+
+    /** Intentos de un área con precisión al menos {@code minAccuracy}, en sesiones completadas del rango (E2-09). */
+    int categoryItems(UUID userId, ZoneId zone, LocalDate from, LocalDate to, String category, double minAccuracy) {
+        return jdbc.queryForObject("""
+                SELECT count(*)
+                FROM attempts a
+                JOIN training_sessions s ON s.id = a.session_id
+                JOIN categories c ON c.id = a.category_id
+                WHERE a.user_id = ? AND s.status = 'COMPLETED' AND s.type <> 'TRIAL' AND c.code = ?
+                  AND a.accuracy >= ? AND (s.finished_at AT TIME ZONE ?)::date BETWEEN ? AND ?""",
+                Integer.class, userId, category, minAccuracy, zone.getId(), from, to);
+    }
+
     /** Totales de las sesiones completadas entre {@code from} y {@code to} inclusive, por día de fin (E2-15). */
     WeekTotals weekTotals(UUID userId, ZoneId zone, LocalDate from, LocalDate to) {
         return jdbc.queryForObject("""
