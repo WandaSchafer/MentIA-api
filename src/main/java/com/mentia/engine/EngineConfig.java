@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @EnableConfigurationProperties({ EngineProperties.class, AdaptationProperties.class, RotationProperties.class,
-        SelectionProperties.class })
+        SelectionProperties.class, PaceProperties.class })
 public class EngineConfig {
 
     @Bean

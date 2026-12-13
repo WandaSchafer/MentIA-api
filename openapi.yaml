@@ -1414,7 +1414,7 @@ components:
           type: array
           items:
             type: object
-            required: [category, score, level, stage, progress]
+            required: [category, score, level, stage, progress, pace]
             properties:
               category:
                 type: string
@@ -1430,6 +1430,12 @@ components:
                 type: integer
                 minimum: 1
                 description: Etapa del nivel. Cada etapa agrupa `mentia.engine.stage-size` niveles (10 por defecto).
+              pace:
+                type: number
+                minimum: 0
+                description: |
+                  Ritmo de juego del area (E2-05). Multiplica los tiempos del juego sin cambiar el nivel: 1.0 es el
+                  ritmo de referencia y mas de 1 da mas tiempo. Los tiempos de cada item ya vienen escalados.
               progress:
                 type: integer
                 minimum: 0

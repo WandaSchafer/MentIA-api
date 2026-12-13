@@ -10,8 +10,10 @@ public record PerformanceProfileResponse(List<Entry> categories) {
 
     /**
      * {@code progress}: puntos dentro del nivel, de 0 (piso) a 100 (techo). {@code stage}: etapa del nivel
-     * (cada {@code mentia.engine.stage-size} niveles).
+     * (cada {@code mentia.engine.stage-size} niveles). {@code pace}: ritmo de juego del área, que multiplica los
+     * tiempos (1.0 es el de referencia).
      */
-    public record Entry(String category, double score, int level, int stage, int progress, Instant updatedAt) {
+    public record Entry(String category, double score, int level, int stage, int progress, double pace,
+            Instant updatedAt) {
     }
 }

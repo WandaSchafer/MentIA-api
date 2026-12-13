@@ -492,6 +492,12 @@ Decidido con Wanda (12/12/2026): el supervisado no se arma la cuenta solo, siemp
 - La evaluación inicial fija el ritmo de partida a partir del tiempo de respuesta. Después lo ajusta el motor (y, con E2-07, el agente) dentro de un rango.
 - Rango por rol en `mentia.pace.*` (por ejemplo `min`, `max` y `step`), con valores por defecto para `USER` y `SUPERVISED`. Los valores finos del supervisado se definen en el detalle por tipo de usuario.
 - Nivel y ritmo se mueven por separado: la regla de subir de nivel mira el tiempo contra el objetivo ya ajustado por el ritmo.
+- Se parte en dos PR: primero guardar y aplicar el ritmo, después calibrarlo en la evaluación inicial y ajustarlo sesión a sesión con rangos por tipo de usuario.
+- Implementado así (primer PR, migración `V21__pace_profiles.sql`):
+  - `pace_profiles` vive en el módulo `performance` (`PaceService`) y la cuenta pura en `engine/PaceScaler`.
+  - Convención: se escalan los parámetros cuyo nombre termina en `Ms`, la duración estimada y el tiempo objetivo. Cantidades y proporciones no cambian, así el ritmo no toca la dificultad del nivel. Un juego nuevo tiene que nombrar sus tiempos con `Ms` al final.
+  - Se aplica en la generación de sesiones de entrenamiento. La evaluación inicial sigue en el ritmo de referencia, porque es la que lo va a calibrar.
+  - `mentia.pace.*`: `default-multiplier: 1.0`, `min: 0.5` y `max: 3.0` como límites de seguridad. `GET /profile/performance` devuelve el `pace` de cada área.
 
 #### E2-06 Desbloqueo de juegos por nivel
 - Cada persona arranca con 1 juego por área. En el nivel 3 del área elige 1 de 2 juegos nuevos; en el 6 se le habilita el que no eligió y se le ofrecen 2 más; después, cada 5 niveles, otro juego, modificador o tema.
