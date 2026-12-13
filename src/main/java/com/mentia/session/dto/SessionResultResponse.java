@@ -40,6 +40,7 @@ public record SessionResultResponse(
      * {@code levelProgressBefore} y {@code levelProgressAfter}: puntos dentro del nivel (0 a 100) antes y después
      * de la sesión. En la evaluación inicial no hay "antes". {@code paceBefore} y {@code paceAfter}: ritmo de juego
      * del área antes y después de la sesión (E2-05); null en resultados guardados antes de que existiera el ritmo.
+     * {@code stageChallenge}: resultado del desafío de etapa del área (E2-11), o null si la sesión no lo traía.
      */
     public record CategoryResult(
             String category,
@@ -51,7 +52,12 @@ public record SessionResultResponse(
             Integer levelProgressBefore,
             Integer levelProgressAfter,
             Double paceBefore,
-            Double paceAfter) {
+            Double paceAfter,
+            StageChallenge stageChallenge) {
+    }
+
+    /** {@code stage}: la etapa que se intentó cerrar. Si {@code passed}, el área pasó a la siguiente con su insignia. */
+    public record StageChallenge(int stage, boolean passed) {
     }
 
     public record Adaptation(String category, int from, int to, Direction direction) {
@@ -86,6 +92,7 @@ public record SessionResultResponse(
     }
 
     public enum FeedbackKind {
+        STAGE_PASSED,
         LEVEL_UP,
         FASTER,
         MORE_ACCURATE,

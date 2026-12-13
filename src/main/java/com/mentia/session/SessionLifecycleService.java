@@ -20,10 +20,12 @@ import org.springframework.transaction.annotation.Transactional;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mentia.attempt.AttemptService;
+import com.mentia.auth.AuthService;
 import com.mentia.attempt.dto.AttemptOutcome;
 import com.mentia.catalog.CatalogService;
 import com.mentia.engine.AdaptationProperties;
 import com.mentia.engine.DifficultyEngine;
+import com.mentia.engine.StageChallengeRules;
 import com.mentia.performance.PaceService;
 import com.mentia.performance.PerformanceService;
 import com.mentia.performance.dto.CategoryOutcome;
@@ -60,12 +62,17 @@ public class SessionLifecycleService {
     private final Clock clock;
     private final PaceService paceService;
     private final SessionFeedbackService feedbackService;
+    private final StageChallengeRules challengeRules;
+    private final AuthService authService;
 
     public SessionLifecycleService(SessionRepository repository, ObjectProvider<SessionRewardsQuery> rewardsQuery,
             SessionService sessionService, AttemptService attemptService,
             PerformanceService performanceService, CatalogService catalogService, DifficultyEngine difficultyEngine,
             AdaptationProperties adaptation, ApplicationEventPublisher events, ObjectMapper objectMapper, Clock clock,
-            PaceService paceService, SessionFeedbackService feedbackService) {
+            PaceService paceService, SessionFeedbackService feedbackService, StageChallengeRules challengeRules,
+            AuthService authService) {
+        this.challengeRules = challengeRules;
+        this.authService = authService;
         this.feedbackService = feedbackService;
         this.paceService = paceService;
         this.repository = repository;
@@ -92,8 +99,16 @@ public class SessionLifecycleService {
 
         // Categorías en el orden en que aparecen en la sesión, con el nivel con el que se jugaron.
         Map<UUID, Integer> levelBefore = new LinkedHashMap<>();
+        Set<UUID> challenged = new LinkedHashSet<>();
         for (SessionItem item : session.getItems()) {
-            levelBefore.putIfAbsent(item.getCategoryId(), item.getDifficultyLevel());
+            boolean challenge = item.getParams() != null
+                    && item.getParams().containsKey(StageChallengeRules.CHALLENGE_PARAM);
+            if (challenge) {
+                // El desafío de etapa (E2-11) se juega un nivel más arriba que el del área.
+                challenged.add(item.getCategoryId());
+            }
+            levelBefore.putIfAbsent(item.getCategoryId(),
+                    challenge ? item.getDifficultyLevel() - 1 : item.getDifficultyLevel());
         }
         Map<UUID, List<AttemptOutcome>> byCategory = new LinkedHashMap<>();
         levelBefore.keySet().forEach(category -> byCategory.put(category, new ArrayList<>()));
@@ -107,6 +122,7 @@ public class SessionLifecycleService {
         Map<UUID, Integer> levelAfter = new LinkedHashMap<>();
         Map<UUID, Integer> progressBefore = new HashMap<>();
         Map<UUID, Integer> progressAfter = new HashMap<>();
+        Map<UUID, SessionResultResponse.StageChallenge> challengeResults = new HashMap<>();
         if (assessment) {
             levelAfter.putAll(performanceService.applyInitialAssessment(userId, accuracies(byCategory)));
             performanceService.current(userId).forEach((category, snapshot) ->
@@ -117,6 +133,22 @@ public class SessionLifecycleService {
         } else {
             Map<UUID, PerformanceSnapshot> current = performanceService.current(userId);
             Map<UUID, DifficultyEngine.Decision> decisions = adaptLevels(levelBefore, current, byCategory, timeRatios);
+            boolean supervised = authService.isSupervised(userId);
+            decisions.replaceAll((category, decision) -> {
+                int before = levelBefore.get(category);
+                if (challenged.contains(category) && !byCategory.get(category).isEmpty()) {
+                    StageChallengeRules.Result outcome = challengeRules.resolve(before,
+                            meanAccuracy(byCategory.get(category)), decision.points());
+                    challengeResults.put(category,
+                            new SessionResultResponse.StageChallenge(outcome.stage(), outcome.passed()));
+                    if (outcome.passed()) {
+                        performanceService.awardStageBadge(userId, category, outcome.stage());
+                    }
+                    return outcome.decision();
+                }
+                // Sin desafío, el último nivel de una etapa no se pasa por puntos. El supervisado sube como siempre.
+                return supervised ? decision : challengeRules.gate(before, decision);
+            });
             Map<UUID, CategoryOutcome> sessionOutcomes = new LinkedHashMap<>();
             decisions.forEach((category, decision) -> {
                 levelAfter.put(category, decision.level());
@@ -144,7 +176,7 @@ public class SessionLifecycleService {
             categories.add(new CategoryResult(code, categoryOutcomes.size(), meanAccuracy(categoryOutcomes),
                     meanResponseTime(categoryOutcomes), before, after, progressBefore.get(categoryId),
                     progressAfter.get(categoryId), paceChange != null ? paceChange.before() : null,
-                    paceChange != null ? paceChange.after() : null));
+                    paceChange != null ? paceChange.after() : null, challengeResults.get(categoryId)));
             adaptations.add(Adaptation.between(code, before, after));
         });
 

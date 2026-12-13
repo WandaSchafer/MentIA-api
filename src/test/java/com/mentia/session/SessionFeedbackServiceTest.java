@@ -34,7 +34,7 @@ class SessionFeedbackServiceTest {
     private static final UUID USER = UUID.randomUUID();
     private static final SessionResultResponse LEVEL_UP = new SessionResultResponse(UUID.randomUUID(),
             SessionType.TRAINING, SessionStatus.COMPLETED, 6, 6, 5, 1, 0.8, 6000,
-            List.of(new CategoryResult("ATENCION", 6, 0.8, 900, 3, 4, 90, 10, 1.0, 1.0)), List.of(), null, null, null);
+            List.of(new CategoryResult("ATENCION", 6, 0.8, 900, 3, 4, 90, 10, 1.0, 1.0, null)), List.of(), null, null, null);
 
     private final GuardedAiService ai = mock(GuardedAiService.class);
     private final CatalogService catalog = mock(CatalogService.class);

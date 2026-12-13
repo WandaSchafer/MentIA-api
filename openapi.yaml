@@ -1831,7 +1831,7 @@ components:
           type: array
           items:
             type: object
-            required: [category, score, level, stage, stageName, stageKey, progress, pace]
+            required: [category, score, level, stage, stageName, stageKey, progress, pace, challengeReady, stageBadges]
             properties:
               category:
                 type: string
@@ -1865,7 +1865,19 @@ components:
                 maximum: 100
                 description: |
                   Puntos dentro del nivel: 0 es el piso y 100 el techo. Cada actividad suma o resta; al llegar
-                  a 100 sube un nivel y al llegar a 0 baja uno.
+                  a 100 sube un nivel y al llegar a 0 baja uno. En el ultimo nivel de una etapa (10, 20...) no sube
+                  por puntos: queda en 100 hasta pasar el desafio de etapa (E2-11).
+              challengeReady:
+                type: boolean
+                description: |
+                  La proxima sesion del area trae el desafio de etapa (E2-11): esta en el ultimo nivel de la etapa
+                  con el progreso en 100. Siempre false para el usuario supervisado.
+              stageBadges:
+                type: array
+                items:
+                  type: integer
+                  minimum: 1
+                description: Etapas que la persona cerro en esta area pasando su desafio (una insignia por etapa).
               updatedAt:
                 type: string
                 format: date-time
@@ -1936,6 +1948,9 @@ components:
             Parametros del nivel (longitud, tiempo de exposicion, distractores). Su forma depende de `exerciseType`.
             Si el item trae un modificador (E2-11), suma `modifier` (`MIRROR` o `COUNTDOWN`) y, con `COUNTDOWN`,
             `roundLimitMs`: el tiempo limite para responder toda la ronda. Como maximo un item por sesion.
+            Si el item es parte de un desafio de etapa (E2-11), trae `stageChallenge: {stage}` con la etapa que se
+            intenta cerrar; todos los items de esa area en la sesion lo traen y se juegan un nivel mas arriba. Una
+            sesion con desafio de etapa no lleva otro modificador.
         content:
           type: object
           additionalProperties: true
@@ -1949,7 +1964,7 @@ components:
       properties:
         code:
           type: string
-          enum: [FOCUS_LOWER_PERFORMANCE, LEVEL_UP, LEVEL_KEEP, LEVEL_DOWN, VARIETY_ROTATION, TRIAL, MODIFIER]
+          enum: [FOCUS_LOWER_PERFORMANCE, LEVEL_UP, LEVEL_KEEP, LEVEL_DOWN, VARIETY_ROTATION, TRIAL, MODIFIER, STAGE_CHALLENGE]
         category:
           type: string
           nullable: true
@@ -2163,6 +2178,21 @@ components:
           description: >-
             Ritmo con el que sigue el area. En la evaluacion inicial se calibra con los tiempos de respuesta; despues
             de cada sesion se ajusta de a poco. Null en resultados anteriores al ritmo.
+        stageChallenge:
+          type: object
+          nullable: true
+          required: [stage, passed]
+          description: >-
+            Resultado del desafio de etapa del area (E2-11), o null si la sesion no lo traia. Si `passed`, el area
+            paso al primer nivel de la etapa siguiente y gano la insignia de `stage`; si no, sigue en el mismo nivel
+            y lo vuelve a intentar cuando el progreso llegue otra vez a 100.
+          properties:
+            stage:
+              type: integer
+              minimum: 1
+              description: Etapa que se intento cerrar.
+            passed:
+              type: boolean
 
     Unlocks:
       type: object
@@ -2310,7 +2340,7 @@ components:
               maxLength: 140
             kind:
               type: string
-              enum: [LEVEL_UP, FASTER, MORE_ACCURATE, PERFECT, ADJUSTED, STEADY, ASSESSMENT, TRIAL]
+              enum: [STAGE_PASSED, LEVEL_UP, FASTER, MORE_ACCURATE, PERFECT, ADJUSTED, STEADY, ASSESSMENT, TRIAL]
             source:
               type: string
               enum: [RULES, AI]

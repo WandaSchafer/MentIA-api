@@ -13,12 +13,14 @@ import java.util.function.IntFunction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.mentia.auth.AuthService;
 import com.mentia.catalog.CatalogService;
 import com.mentia.catalog.StageService;
 import com.mentia.catalog.dto.CategoryRef;
 import com.mentia.catalog.dto.StageResponse;
 import com.mentia.engine.AdaptationProperties;
 import com.mentia.engine.EngineProperties;
+import com.mentia.engine.StageChallengeRules;
 import com.mentia.performance.domain.PerformanceProfile;
 import com.mentia.performance.dto.CategoryOutcome;
 import com.mentia.performance.dto.PerformanceProfileResponse;
@@ -39,10 +41,17 @@ public class PerformanceService {
     private final Clock clock;
     private final PaceService paceService;
     private final StageService stageService;
+    private final StageBadgeStore badgeStore;
+    private final StageChallengeRules challengeRules;
+    private final AuthService authService;
 
     public PerformanceService(PerformanceRepository repository, InitialLevelPolicy initialLevelPolicy,
             CatalogService catalogService, EngineProperties engine, AdaptationProperties adaptation, Clock clock,
-            PaceService paceService, StageService stageService) {
+            PaceService paceService, StageService stageService, StageBadgeStore badgeStore,
+            StageChallengeRules challengeRules, AuthService authService) {
+        this.badgeStore = badgeStore;
+        this.challengeRules = challengeRules;
+        this.authService = authService;
         this.stageService = stageService;
         this.paceService = paceService;
         this.repository = repository;
@@ -119,6 +128,8 @@ public class PerformanceService {
         Map<UUID, PerformanceSnapshot> current = current(userId);
         Map<UUID, Double> pace = paceService.multipliers(userId);
         IntFunction<StageResponse> stages = stageService.resolver();
+        Map<UUID, List<Integer>> badges = badgeStore.byCategory(userId);
+        boolean supervised = authService.isSupervised(userId);
         List<PerformanceProfileResponse.Entry> entries = new ArrayList<>();
         for (CategoryRef category : catalogService.activeCategoryRefs()) {
             PerformanceSnapshot snapshot = current.get(category.id());
@@ -127,10 +138,22 @@ public class PerformanceService {
                 entries.add(new PerformanceProfileResponse.Entry(category.code(),
                         Math.round(snapshot.score() * 10) / 10.0, snapshot.level(), stage.number(), stage.name(),
                         stage.visualKey(), snapshot.levelProgress(), paceService.multiplier(pace, category.id()),
-                        snapshot.updatedAt()));
+                        snapshot.updatedAt(),
+                        !supervised && challengeRules.ready(snapshot.level(), snapshot.levelProgress()),
+                        badges.getOrDefault(category.id(), List.of())));
             }
         }
         return new PerformanceProfileResponse(entries);
+    }
+
+    /**
+     * Insignia de la etapa que la persona cerró en un área al pasar el desafío de etapa (E2-11).
+     *
+     * @return true si es nueva
+     */
+    @Transactional
+    public boolean awardStageBadge(UUID userId, UUID categoryId, int stage) {
+        return badgeStore.award(userId, categoryId, stage, Instant.now(clock));
     }
 
     /** Si el usuario ya tiene un punto de partida (evaluación completada o salteada por un admin). */

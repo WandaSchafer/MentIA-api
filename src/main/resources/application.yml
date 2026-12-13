@@ -133,6 +133,12 @@ mentia:
   modifiers:
     enabled: true
     session-chance: 0.3            # probabilidad de que una sesión lleve un modificador, si hay alguno posible
+    # Desafío de etapa: el último nivel de cada etapa (10, 20...) se pasa con un desafío, no por puntos.
+    # Nunca para el supervisado. Una sesión con desafío no lleva otro modificador.
+    stage-challenge:
+      enabled: true
+      pass-accuracy: 0.80          # precisión promedio de los ítems del desafío para cambiar de etapa
+      retry-progress: 75           # si no lo pasa, sigue en el mismo nivel con este progreso y lo reintenta en 100
   # Misiones semanales (E2-09): cuántas se asignan cada lunes. El catálogo está en la tabla mission_templates.
   missions:
     per-week: 3

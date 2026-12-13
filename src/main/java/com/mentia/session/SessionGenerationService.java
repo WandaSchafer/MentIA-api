@@ -34,6 +34,7 @@ import com.mentia.engine.SessionPlanner;
 import com.mentia.engine.SessionPlanner.CategoryOption;
 import com.mentia.engine.SessionPlanner.Choice;
 import com.mentia.engine.SessionPlanner.ExerciseOption;
+import com.mentia.engine.StageChallengeRules;
 import com.mentia.performance.PaceService;
 import com.mentia.performance.PerformanceService;
 import com.mentia.performance.dto.PerformanceSnapshot;
@@ -69,13 +70,15 @@ public class SessionGenerationService {
     private final ModifierCatalog modifierCatalog;
     private final ModifierProperties modifierProperties;
     private final AuthService authService;
+    private final StageChallengeRules challengeRules;
 
     public SessionGenerationService(SessionService sessionService, SessionRepository repository,
             SessionHistoryService historyService, PerformanceService performanceService, ProfileService profileService,
             CatalogService catalogService, VariantSelector variantSelector, SessionPlanner planner,
             EngineProperties engine, RotationProperties rotation, RandomGenerator random, PaceService paceService,
             ObjectProvider<PlayableExercisesQuery> playableQuery, ModifierCatalog modifierCatalog,
-            ModifierProperties modifierProperties, AuthService authService) {
+            ModifierProperties modifierProperties, AuthService authService, StageChallengeRules challengeRules) {
+        this.challengeRules = challengeRules;
         this.modifierCatalog = modifierCatalog;
         this.modifierProperties = modifierProperties;
         this.authService = authService;
@@ -129,6 +132,9 @@ public class SessionGenerationService {
         Map<UUID, LevelDefinition> levelByExercise = new HashMap<>();
         Map<UUID, String> codeByCategory = new HashMap<>();
         List<CategoryOption> options = new ArrayList<>();
+        boolean supervised = authService.isSupervised(userId);
+        // Desafío de etapa (E2-11): como mucho un área por sesión, nunca para el supervisado.
+        UUID challengeCategory = null;
 
         for (CategoryRef ref : catalogService.activeMvpCategories()) {
             if (category != null && !category.equals(ref.code())) {
@@ -136,6 +142,12 @@ public class SessionGenerationService {
             }
             PerformanceSnapshot snapshot = performance.get(ref.id());
             int level = snapshot != null ? snapshot.level() : engine.initialLevel();
+            if (challengeCategory == null && !supervised && snapshot != null
+                    && challengeRules.ready(snapshot.level(), snapshot.levelProgress())) {
+                // Los juegos del área se juegan un nivel más arriba: el primero de la etapa siguiente.
+                challengeCategory = ref.id();
+                level = level + 1;
+            }
             levelByCategory.put(ref.id(), level);
             codeByCategory.put(ref.id(), ref.code());
             List<ExerciseOption> exercises = new ArrayList<>();
@@ -177,7 +189,27 @@ public class SessionGenerationService {
             itemsByCategory.merge(codeByCategory.get(choice.categoryId()), 1, Integer::sum);
         }
 
-        Optional<ModifierPicker.Pick> modifier = pickModifier(userId, items);
+        Integer challengeStage = null;
+        if (challengeCategory != null) {
+            challengeStage = engine.stage(levelByCategory.get(challengeCategory) - 1);
+            for (int i = 0; i < items.size(); i++) {
+                PlannedItem item = items.get(i);
+                if (item.categoryId().equals(challengeCategory)) {
+                    Map<String, Object> params = new LinkedHashMap<>(item.params());
+                    params.put(StageChallengeRules.CHALLENGE_PARAM, Map.of("stage", challengeStage));
+                    items.set(i, new PlannedItem(item.exerciseId(), item.variantId(), item.categoryId(),
+                            item.difficultyLevel(), item.seed(), params, item.estimatedSeconds(),
+                            item.targetResponseMs()));
+                }
+            }
+            if (!itemsByCategory.containsKey(codeByCategory.get(challengeCategory))) {
+                challengeStage = null;
+            }
+        }
+
+        // Como máximo un desafío por sesión: si hay desafío de etapa, no hay otro modificador.
+        Optional<ModifierPicker.Pick> modifier = challengeStage != null || supervised ? Optional.empty()
+                : pickModifier(items);
         modifier.ifPresent(pick -> {
             PlannedItem item = items.get(pick.itemIndex());
             items.set(pick.itemIndex(), new PlannedItem(item.exerciseId(), item.variantId(), item.categoryId(),
@@ -188,15 +220,19 @@ public class SessionGenerationService {
 
         List<Map<String, Object>> rationale = RationaleBuilder.build(itemsByCategory, scoresByCode(performance,
                 codeByCategory), namesByCode(), lastAdaptations(userId));
+        if (challengeStage != null) {
+            RationaleBuilder.addStageChallenge(rationale, codeByCategory.get(challengeCategory),
+                    namesByCode().get(codeByCategory.get(challengeCategory)));
+        }
         modifier.ifPresent(pick -> RationaleBuilder.addModifier(rationale,
                 codeByCategory.get(items.get(pick.itemIndex()).categoryId()), pick.modifier().name(),
                 catalogService.exercise(items.get(pick.itemIndex()).exerciseId()).name()));
         return new Generated(sessionService.create(userId, SessionType.TRAINING, minutes, items, rationale), true);
     }
 
-    /** Como máximo un modificador por sesión, nunca para el supervisado (E2-11). */
-    private Optional<ModifierPicker.Pick> pickModifier(UUID userId, List<PlannedItem> items) {
-        if (!modifierProperties.enabled() || authService.isSupervised(userId)) {
+    /** Como máximo un modificador por sesión, nunca para el supervisado (E2-11; el llamador lo excluye). */
+    private Optional<ModifierPicker.Pick> pickModifier(List<PlannedItem> items) {
+        if (!modifierProperties.enabled()) {
             return Optional.empty();
         }
         List<ModifierPicker.Candidate> candidates = items.stream()

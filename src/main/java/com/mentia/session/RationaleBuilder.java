@@ -20,6 +20,7 @@ final class RationaleBuilder {
     static final String VARIETY_ROTATION = "VARIETY_ROTATION";
     static final String TRIAL = "TRIAL";
     static final String MODIFIER = "MODIFIER";
+    static final String STAGE_CHALLENGE = "STAGE_CHALLENGE";
 
     private RationaleBuilder() {
     }
@@ -81,6 +82,13 @@ final class RationaleBuilder {
             String exerciseName) {
         rationale.add(entry(MODIFIER, categoryCode, "Hoy " + exerciseName + " viene con un desafío: "
                 + modifierName.toLowerCase(Locale.ROOT) + "."));
+    }
+
+    /** Motivo del desafío de etapa (E2-11). */
+    static void addStageChallenge(List<Map<String, Object>> rationale, String categoryCode, String categoryName) {
+        String name = categoryName != null ? categoryName.toLowerCase(Locale.ROOT) : categoryCode;
+        rationale.add(entry(STAGE_CHALLENGE, categoryCode, "Llegaste al final de la etapa en " + name
+                + ". Hoy esos juegos vienen un nivel más arriba: si te va bien, pasás a la etapa siguiente."));
     }
 
     /** Motivo de una sesión de prueba (E2-06). */

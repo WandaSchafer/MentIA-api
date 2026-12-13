@@ -66,6 +66,20 @@ class FeedbackComposerTest {
     }
 
     @Test
+    void pasarElDesafioDeEtapaVaAntesQueSubirDeNivel() {
+        CategoryResult passed = new CategoryResult("ATENCION", 2, 0.9, 1000, 10, 11, 100, 50, 1.0, 1.0,
+                new SessionResultResponse.StageChallenge(1, true));
+        Feedback feedback = composer.compose(result(SessionType.TRAINING, 0.9, 0, List.of(passed), null), NAMES);
+        assertThat(feedback.kind()).isEqualTo(FeedbackKind.STAGE_PASSED);
+        assertThat(feedback.text()).isEqualTo("Pasaste el desafío y cambiaste de etapa en atención.");
+
+        CategoryResult failed = new CategoryResult("ATENCION", 2, 0.5, 1000, 10, 10, 100, 75, 1.0, 1.0,
+                new SessionResultResponse.StageChallenge(1, false));
+        assertThat(composer.compose(result(SessionType.TRAINING, 0.5, 1, List.of(failed), null), NAMES).kind())
+                .isEqualTo(FeedbackKind.STEADY);
+    }
+
+    @Test
     void evaluacionYPruebaTienenSuPropioTexto() {
         assertThat(composer.compose(result(SessionType.INITIAL_ASSESSMENT, 0.7, 1,
                 List.of(category("ATENCION", 3, 5, null, 1.0)), null), NAMES).kind())
@@ -75,7 +89,7 @@ class FeedbackComposerTest {
     }
 
     private static CategoryResult category(String code, int before, int after, Double paceBefore, Double paceAfter) {
-        return new CategoryResult(code, 2, 0.8, 1000, before, after, 50, 60, paceBefore, paceAfter);
+        return new CategoryResult(code, 2, 0.8, 1000, before, after, 50, 60, paceBefore, paceAfter, null);
     }
 
     private static SessionResultResponse result(SessionType type, double accuracy, int errors,

@@ -14,7 +14,7 @@ import com.mentia.session.dto.SessionResultResponse.FeedbackSource;
  * Feedback de una línea con reglas (E2-17): elige el dato más destacado de la sesión, comparando solo con la misma
  * persona, y lo dice con un texto fijo. Es el respaldo de la IA y no decide nada del entrenamiento. Función pura.
  *
- * <p>Orden: subió de nivel, respondió más rápido (bajó el ritmo), acertó más que en su sesión anterior, sesión sin
+ * <p>Orden: pasó un desafío de etapa (E2-11), subió de nivel, respondió más rápido (bajó el ritmo), acertó más que en su sesión anterior, sesión sin
  * errores, se ajustó un área a un nivel más cómodo y, si no hay nada de eso, un cierre genérico.
  */
 final class FeedbackComposer {
@@ -32,6 +32,12 @@ final class FeedbackComposer {
         }
         if (result.type() == SessionType.INITIAL_ASSESSMENT) {
             return rules(FeedbackKind.ASSESSMENT, "Listo, ya sabemos por dónde arrancar en cada área.");
+        }
+        for (CategoryResult category : result.categories()) {
+            if (category.stageChallenge() != null && category.stageChallenge().passed()) {
+                return rules(FeedbackKind.STAGE_PASSED, "Pasaste el desafío y cambiaste de etapa en "
+                        + name(categoryNames, category.category()) + ".");
+            }
         }
         for (CategoryResult category : result.categories()) {
             if (category.difficultyLevelAfter() > category.difficultyLevelBefore()) {
