@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.mentia.gamification.dto.GamificationState;
 import com.mentia.progress.dto.CategoryProgress;
+import com.mentia.progress.dto.DailyGoalLevel;
 import com.mentia.progress.dto.ProgressSummary;
 import com.mentia.progress.dto.SessionHistoryPage;
 import com.mentia.support.WebLayerTest;
@@ -82,12 +83,15 @@ class ProgressControllerTest extends WebLayerTest {
     @Test
     void resumenConElContrato() throws Exception {
         given(progressService.summary(USER)).willReturn(new ProgressSummary(5, 1, 4,
-                Instant.parse("2026-11-03T12:00:00Z"), 2, null, new GamificationState(150, 2, 50, 200)));
+                Instant.parse("2026-11-03T12:00:00Z"), 2,
+                new ProgressSummary.DailyGoal(DailyGoalLevel.NORMAL, 2, 1, false), new GamificationState(150, 2, 50, 200),
+                1, null));
 
         mockMvc.perform(get("/api/v1/progress/summary").with(authenticatedAs(USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.currentStreakDays").value(2))
-                .andExpect(jsonPath("$.dailyGoal").isEmpty())
+                .andExpect(jsonPath("$.dailyGoal.goal").value("NORMAL"))
+                .andExpect(jsonPath("$.streakFreezes").value(1))
                 .andExpect(jsonPath("$.gamification.level").value(2))
                 .andExpect(matchesContract());
     }

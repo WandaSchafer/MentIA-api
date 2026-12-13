@@ -6,14 +6,18 @@ import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.mentia.progress.dto.CategoryProgress;
+import com.mentia.progress.dto.DailyGoalRequest;
 import com.mentia.progress.dto.ProgressSummary;
 import com.mentia.progress.dto.SessionHistoryPage;
 import com.mentia.security.AuthenticatedUser;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -39,6 +43,13 @@ public class ProgressController {
     @GetMapping("/api/v1/progress/summary")
     public ProgressSummary summary(@AuthenticationPrincipal AuthenticatedUser user) {
         return progressService.summary(user.userId());
+    }
+
+    /** Elegir la meta diaria (E2-08). Rige desde hoy. */
+    @PutMapping("/api/v1/progress/daily-goal")
+    public ProgressSummary.DailyGoal dailyGoal(@AuthenticationPrincipal AuthenticatedUser user,
+            @Valid @RequestBody DailyGoalRequest request) {
+        return progressService.setDailyGoal(user.userId(), request.goal());
     }
 
     @GetMapping("/api/v1/progress/categories")

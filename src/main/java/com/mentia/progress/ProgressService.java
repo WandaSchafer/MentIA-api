@@ -7,7 +7,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.mentia.common.error.FieldValidationException;
 import com.mentia.gamification.GamificationService;
 import com.mentia.progress.dto.CategoryProgress;
+import com.mentia.progress.dto.DailyGoalLevel;
 import com.mentia.progress.dto.ProgressSummary;
 import com.mentia.progress.dto.SessionHistoryPage;
 
@@ -27,14 +30,17 @@ public class ProgressService {
     /** Rango por defecto de la evolución por categoría cuando no se indica {@code from}. */
     static final int DEFAULT_WEEKS = 12;
     static final int DEFAULT_MONTHS = 6;
+    static final int STREAK_LOOKBACK_DAYS = 365;
 
     private final ProgressQueries queries;
     private final GamificationService gamificationService;
     private final ProgressProperties properties;
     private final Clock clock;
+    private final StreakCalculator streakCalculator;
 
     public ProgressService(ProgressQueries queries, GamificationService gamificationService,
             ProgressProperties properties, Clock clock) {
+        this.streakCalculator = new StreakCalculator(properties.streak());
         this.queries = queries;
         this.gamificationService = gamificationService;
         this.properties = properties;
@@ -51,18 +57,36 @@ public class ProgressService {
         ZoneId zone = properties.timeZone();
         LocalDate today = LocalDate.now(clock.withZone(zone));
         List<LocalDate> last30 = queries.activeDays(userId, zone, today.minusDays(29));
+        Day day = day(userId, today);
 
         Integer streak = null;
+        Integer freezes = null;
+        ProgressSummary.StreakRepair repair = null;
         if (properties.streaksEnabled()) {
-            // Una racha no puede ser más larga que los días con actividad: se busca hacia atrás un año como máximo.
-            streak = Streaks.current(queries.activeDays(userId, zone, today.minusDays(365)), today);
+            streak = day.streak().streakDays();
+            freezes = day.streak().freezes();
+            if (day.streak().repair() != null) {
+                repair = new ProgressSummary.StreakRepair(day.streak().repair().streakDays(),
+                        day.streak().repair().sessionsNeeded(), day.completedToday());
+            }
         }
-        ProgressSummary.DailyGoal dailyGoal = properties.dailyGoalSessions() > 0
-                ? new ProgressSummary.DailyGoal(properties.dailyGoalSessions(), queries.completedOn(userId, zone, today))
-                : null;
+        int target = properties.sessionsFor(day.goal());
+        ProgressSummary.DailyGoal dailyGoal = new ProgressSummary.DailyGoal(day.goal(), target, day.completedToday(),
+                day.completedToday() >= target);
 
         return new ProgressSummary(queries.countByStatus(userId, "COMPLETED"), queries.countByStatus(userId, "ABANDONED"),
-                last30.size(), queries.lastCompletedAt(userId), streak, dailyGoal, gamificationService.state(userId));
+                last30.size(), queries.lastCompletedAt(userId), streak, dailyGoal, gamificationService.state(userId),
+                freezes, repair);
+    }
+
+    /** Cambia la meta diaria desde hoy. Los días anteriores se siguen contando con la meta que tenían (E2-08). */
+    @Transactional
+    public ProgressSummary.DailyGoal setDailyGoal(UUID userId, DailyGoalLevel goal) {
+        LocalDate today = LocalDate.now(clock.withZone(properties.timeZone()));
+        queries.saveDailyGoal(userId, today, goal);
+        int completed = queries.completedOn(userId, properties.timeZone(), today);
+        int target = properties.sessionsFor(goal);
+        return new ProgressSummary.DailyGoal(goal, target, completed, completed >= target);
     }
 
     /** Zona en la que se cuentan los días de actividad y de racha. */
@@ -70,16 +94,32 @@ public class ProgressService {
         return properties.timeZone();
     }
 
-    /** Racha vigente y si ya se entrenó hoy: alcanza para decidir un recordatorio sin armar todo el resumen. */
+    /** Racha vigente y si ya cumplió la meta de hoy: alcanza para decidir un recordatorio sin armar todo el resumen. */
     public record StreakStatus(int streak, boolean trainedToday) {
     }
 
     @Transactional(readOnly = true)
     public StreakStatus streakStatus(UUID userId) {
-        ZoneId zone = properties.timeZone();
-        LocalDate today = LocalDate.now(clock.withZone(zone));
-        List<LocalDate> days = queries.activeDays(userId, zone, today.minusDays(365));
-        return new StreakStatus(Streaks.current(days, today), days.contains(today));
+        LocalDate today = LocalDate.now(clock.withZone(properties.timeZone()));
+        Day day = day(userId, today);
+        return new StreakStatus(day.streak().streakDays(), day.completedToday() >= properties.sessionsFor(day.goal()));
+    }
+
+    /** Racha y meta de hoy, con la meta que regía cada día. Se mira un año hacia atrás como máximo. */
+    private Day day(UUID userId, LocalDate today) {
+        Map<LocalDate, Integer> completed = queries.completedPerDay(userId, properties.timeZone(),
+                today.minusDays(STREAK_LOOKBACK_DAYS));
+        TreeMap<LocalDate, DailyGoalLevel> goals = queries.dailyGoals(userId);
+        Function<LocalDate, DailyGoalLevel> goalOn = d -> {
+            Map.Entry<LocalDate, DailyGoalLevel> entry = goals.floorEntry(d);
+            return entry != null ? entry.getValue() : properties.defaultDailyGoal();
+        };
+        StreakCalculator.Result streak = streakCalculator.evaluate(completed,
+                d -> properties.sessionsFor(goalOn.apply(d)), today);
+        return new Day(goalOn.apply(today), completed.getOrDefault(today, 0), streak);
+    }
+
+    private record Day(DailyGoalLevel goal, int completedToday, StreakCalculator.Result streak) {
     }
 
     /**

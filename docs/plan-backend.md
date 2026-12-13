@@ -560,6 +560,11 @@ Pedido de Wanda (12/12/2026): el ajuste de nivel no tiene que mirar solo si la r
 #### E2-08 y E2-09, E2-10, E2-11 y E2-14 a E2-18
 Se detallan antes de empezar cada uno, a partir del paneo y de la comparación con apps parecidas (13/12/2026):
 - **E2-08 Meta diaria y racha.** La persona elige la meta (suave, normal o intenso) y la racha cuenta si la cumple. Comodín de racha: se gana con 7 días seguidos, salva un día sin entrenar y se guardan hasta 2. Reparar la racha: si se cortó, se puede recuperar dentro de las 24 h siguientes entrenando el doble de la meta. Valores en `mentia.progress.*`.
+  - Implementado así (migración `V25__daily_goals.sql`): metas `SOFT`, `NORMAL` e `INTENSE` = 1, 2 y 3 sesiones completadas por día (`mentia.progress.daily-goals`), `SOFT` por defecto. `PUT /progress/daily-goal` la cambia desde hoy; `daily_goals` guarda desde qué fecha rige cada una, así cambiar la meta no cambia los días ya contados.
+  - La racha se calcula con la historia del último año en `progress/StreakCalculator` (función pura), sin estado guardado: un día cuenta si cumplió la meta de ese día; cada 7 días cumplidos se gana un comodín (hasta 2) que se usa solo cuando un día no se cumple; sin comodín, la racha se repara al día siguiente con el doble de la meta. Las "24 h" se cuentan como el día siguiente, en `mentia.progress.time-zone`.
+  - `GET /progress/summary` suma `dailyGoal` (siempre), `streakFreezes` y `streakRepair` (racha que se puede recuperar hoy y cuántas sesiones faltan). Las sesiones de prueba (`TRIAL`) no cuentan.
+  - El recordatorio de racha (NOTIF-01) ahora mira si se cumplió la meta de hoy, no solo si hubo una sesión.
+  - Se reemplazó `mentia.progress.daily-goal-sessions`, que estaba en 0 (sin meta).
 - **E2-14 Recordatorio a tu hora.** El aviso de racha (NOTIF-01) sale a la hora en que la persona suele entrenar, calculada con sus eventos de las últimas semanas. Sin historial, se usa la hora fija de hoy.
 - **E2-15 Resumen semanal.** Compara la semana de la persona con su semana anterior (sesiones, minutos, precisión y nivel por área). Nunca con otras personas (regla 5).
 - **E2-16 Logros por escalones.** Bronce, plata y oro para racha, sesiones perfectas, juegos desbloqueados y metas cumplidas. Todo como filas en `achievements`, con un tipo de condición nuevo solo si hace falta.
