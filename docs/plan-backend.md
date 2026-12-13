@@ -514,6 +514,14 @@ Decidido con Wanda (12/12/2026): el supervisado no se arma la cuenta solo, siemp
 - El supervisado desbloquea por sesiones completadas y no por desempeño, y el supervisor puede desbloquear a mano (`MANUAL`). Eso se implementa con el detalle por tipo de usuario; la tabla ya lo contempla.
 - **Probar una vez.** Cada juego bloqueado se puede jugar una vez antes de desbloquearlo, para dar ganas de llegar a él. Esa partida no mueve el nivel ni suma al desbloqueo. Se registra en `user_unlocks` con `source = TRIAL` o en una tabla aparte, a definir al implementarlo.
 - Endpoints para ver los desbloqueos, elegir entre 2 y pedir la prueba, primero en `openapi.yaml`.
+- Implementado así (primer PR, migración `V22__game_unlocks.sql`):
+  - `unlock_rules`: una fila por juego con `min_level` del área (y `choice_group`, que se usa en la segunda parte). Un juego sin fila está abierto para todos, así un juego nuevo no queda trabado por olvidarse la regla.
+  - Reglas sembradas, con los 6 juegos activos de hoy: un juego de arranque por área (Elemento diferente, Reconocimiento visual, Secuencia inversa) y el otro en el nivel 3 (Color y palabra, Cuadrícula, N-back). Color y palabra no va de arranque porque depende del color (E2-13).
+  - `user_unlocks` con `source` `START`, `LEVEL`, `CHOICE`, `MANUAL` o `HISTORY` (los juegos que alguien ya había jugado antes de la migración, para no quitarle nada).
+  - Los desbloqueos se ponen al día cada vez que se generan sesiones o se consulta `GET /unlocks`, en `gamification/UnlockService`. La sesión los pide por la interfaz `session/PlayableExercisesQuery`, sin depender de gamificación.
+  - La evaluación inicial no cambia: usa los mismos juegos para todos, para que sea comparable.
+  - Como al arrancar hay un solo juego por área, el armado de sesión ahora permite repetir un juego (con otra semilla y otro contenido), solo después de usar todos los de su área y hasta `mentia.engine.selection.max-per-exercise` (3) veces por sesión. Antes nunca se repetía.
+  - Queda para la segunda parte: elegir 1 de 2 (`choice_group`), marcar el juego nuevo y darle más peso, y "probar una vez". Elegir entre dos necesita más juegos por área que los de hoy.
 
 #### E2-13 Accesibilidad de colores
 Pedido de Wanda (13/12/2026): quien no distingue bien algunos colores tiene que poder jugar en igualdad de condiciones.

@@ -8,8 +8,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -58,7 +60,10 @@ class TrainingSessionFlowIntegrationTest extends IntegrationTest {
         Set<String> categories = new HashSet<>();
         items.forEach(i -> categories.add(i.get("category").asText()));
         assertThat(categories).containsExactlyInAnyOrder("ATENCION", "MEMORIA_VISUAL", "MEMORIA_TRABAJO");
-        assertThat(items).extracting(i -> i.get("exerciseCode").asText()).doesNotHaveDuplicates();
+        // Al arrancar hay un juego por área (E2-06): se puede repetir, pero no más de max-per-exercise veces.
+        Map<String, Long> perGame = new HashMap<>();
+        items.forEach(i -> perGame.merge(i.get("exerciseCode").asText(), 1L, Long::sum));
+        assertThat(perGame.values()).allSatisfy(count -> assertThat(count).isLessThanOrEqualTo(3));
         assertThat(list(session.get("rationale"))).last()
                 .satisfies(r -> assertThat(r.get("code").asText()).isEqualTo("VARIETY_ROTATION"));
 
@@ -168,7 +173,8 @@ class TrainingSessionFlowIntegrationTest extends IntegrationTest {
                 .andExpect(matchesContract()));
         assertThat(list(focused.get("items"))).isNotEmpty()
                 .allSatisfy(i -> assertThat(i.get("category").asText()).isEqualTo("ATENCION"))
-                .extracting(i -> i.get("exerciseCode").asText()).doesNotHaveDuplicates();
+                // En nivel 1 solo está desbloqueado el juego de arranque del área (E2-06).
+                .extracting(i -> i.get("exerciseCode").asText()).containsOnly("ODD_ONE_OUT");
         api.perform(user, get("/api/v1/sessions/{id}", general)).andExpect(jsonPath("$.status").value("ABANDONED"));
 
         // La misma categoría, o sin categoría, retoma la abierta.

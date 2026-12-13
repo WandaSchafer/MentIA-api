@@ -37,8 +37,13 @@ class SessionPlannerTest {
     }
 
     private SessionPlanner planner(int maxItems, long seed) {
+        return planner(maxItems, 1, seed);
+    }
+
+    private SessionPlanner planner(int maxItems, int maxPerExercise, long seed) {
         Random random = new Random(seed);
-        return new SessionPlanner(new SelectionProperties(1.0, maxItems), new RotationPolicy(ROTATION, random), random);
+        return new SessionPlanner(new SelectionProperties(1.0, maxItems, maxPerExercise),
+                new RotationPolicy(ROTATION, random), random);
     }
 
     @Test
@@ -65,6 +70,22 @@ class SessionPlannerTest {
         List<Choice> choices = planner(12, 1).plan(10, categories(50, 50, 50), Map.of());
 
         assertThat(choices).hasSize(1);
+    }
+
+    @Test
+    void conRepeticionesPermitidasUsaTodosLosJuegosAntesDeRepetirYRespetaElTope() {
+        // Un área con dos juegos, mucho tiempo y hasta 3 apariciones por juego: 6 ítems, 3 de cada uno.
+        List<Choice> single = planner(12, 3, 7).plan(3600, List.of(
+                new CategoryOption(attention, 50, List.of(stroop, oddOne))), Map.of());
+        assertThat(single).hasSize(6);
+        assertThat(single.subList(0, 2)).extracting(Choice::exerciseId)
+                .containsExactlyInAnyOrder(stroop.exerciseId(), oddOne.exerciseId());
+        assertThat(single.stream().filter(c -> c.exerciseId().equals(stroop.exerciseId())).count()).isEqualTo(3);
+
+        // Con un solo juego desbloqueado (E2-06), el área igual llena la sesión hasta el tope.
+        List<Choice> onlyOne = planner(12, 3, 7).plan(3600, List.of(
+                new CategoryOption(attention, 50, List.of(oddOne))), Map.of());
+        assertThat(onlyOne).hasSize(3).extracting(Choice::exerciseId).containsOnly(oddOne.exerciseId());
     }
 
     @Test
