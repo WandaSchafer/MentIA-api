@@ -18,6 +18,7 @@ import com.mentia.security.AuthenticatedUser;
 import com.mentia.supervision.dto.AcceptInviteRequest;
 import com.mentia.supervision.dto.InviteResponse;
 import com.mentia.supervision.dto.LinkResponse;
+import com.mentia.supervision.dto.SupervisedSummaryResponse;
 
 import jakarta.validation.Valid;
 
@@ -47,6 +48,12 @@ public class SupervisionController {
     @GetMapping("/supervised")
     public List<LinkResponse> supervised(@AuthenticationPrincipal AuthenticatedUser user) {
         return service.supervised(user);
+    }
+
+    @GetMapping("/supervised/{linkId}/summary")
+    public SupervisedSummaryResponse supervisedSummary(@AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID linkId) {
+        return service.supervisedSummary(user, linkId);
     }
 
     @GetMapping("/supervisors")

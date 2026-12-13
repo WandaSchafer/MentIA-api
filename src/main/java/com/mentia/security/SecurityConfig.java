@@ -61,7 +61,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/supervision/supervisors")
                                 .hasRole(Role.SUPERVISED.name())
                         .requestMatchers(HttpMethod.POST, "/api/v1/supervision/links").hasRole(Role.SUPERVISOR.name())
-                        .requestMatchers(HttpMethod.GET, "/api/v1/supervision/supervised")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/supervision/supervised",
+                                "/api/v1/supervision/supervised/*/summary")
                                 .hasRole(Role.SUPERVISOR.name())
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/supervision/links/*")
                                 .hasAnyRole(Role.SUPERVISOR.name(), Role.SUPERVISED.name())

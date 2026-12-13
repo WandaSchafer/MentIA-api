@@ -125,6 +125,32 @@ class SupervisionIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void elSupervisorVeElResumenSoloMientrasElVinculoEsteActivo() throws Exception {
+        String supervised = supervisedAccount();
+        String supervisor = supervisorAccount();
+        String linkId = json(accept(supervisor, invite(supervised))).get("linkId").asText();
+        String summary = "/api/v1/supervision/supervised/{id}/summary";
+
+        perform(supervisor, get(summary, linkId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkId").value(linkId))
+                .andExpect(jsonPath("$.progress.sessionsCompleted").value(0))
+                .andExpect(jsonPath("$.achievements").isArray())
+                .andExpect(matchesContract());
+
+        // Ni otro supervisor ni el propio supervisado lo ven por este camino.
+        perform(supervisorAccount(), get(summary, linkId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("LINK_NOT_FOUND"));
+        perform(supervised, get(summary, linkId)).andExpect(status().isForbidden());
+
+        perform(supervised, delete("/api/v1/supervision/links/{id}", linkId)).andExpect(status().isNoContent());
+        perform(supervisor, get(summary, linkId))
+                .andExpect(status().isNotFound())
+                .andExpect(matchesContract());
+    }
+
+    @Test
     void cadaPerfilSoloUsaSuLadoDelVinculo() throws Exception {
         String user = loginAs(register("USER"));
         String supervisor = supervisorAccount();

@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.mentia.auth.AuthService;
 import com.mentia.common.error.ApiException;
 import com.mentia.common.error.ErrorCode;
+import com.mentia.gamification.AchievementService;
+import com.mentia.progress.ProgressService;
 import com.mentia.security.AuthenticatedUser;
 import com.mentia.security.Role;
 import com.mentia.supervision.domain.SupervisionInvite;
@@ -23,6 +25,7 @@ import com.mentia.supervision.domain.SupervisionLink;
 import com.mentia.supervision.domain.SupervisionLink.Status;
 import com.mentia.supervision.dto.InviteResponse;
 import com.mentia.supervision.dto.LinkResponse;
+import com.mentia.supervision.dto.SupervisedSummaryResponse;
 
 /**
  * Invitaciones y vínculos. Cada operación vuelve a chequear el perfil del token, además de {@code SecurityConfig}
@@ -38,16 +41,20 @@ public class SupervisionService {
     private final SupervisionLinkRepository links;
     private final InviteCodeGenerator codeGenerator;
     private final AuthService authService;
+    private final ProgressService progressService;
+    private final AchievementService achievementService;
     private final SupervisionProperties properties;
     private final Clock clock;
 
     public SupervisionService(SupervisionInviteRepository invites, SupervisionLinkRepository links,
-            InviteCodeGenerator codeGenerator, AuthService authService, SupervisionProperties properties,
-            Clock clock) {
+            InviteCodeGenerator codeGenerator, AuthService authService, ProgressService progressService,
+            AchievementService achievementService, SupervisionProperties properties, Clock clock) {
         this.invites = invites;
         this.links = links;
         this.codeGenerator = codeGenerator;
         this.authService = authService;
+        this.progressService = progressService;
+        this.achievementService = achievementService;
         this.properties = properties;
         this.clock = clock;
     }
@@ -118,6 +125,23 @@ public class SupervisionService {
         return active.stream().map(l -> toResponse(l, l.getSupervisorId(), names)).toList();
     }
 
+    /**
+     * Resumen de una persona que acompaña el supervisor: progreso, racha, XP y logros. Solo con un vínculo activo
+     * propio; si no, responde como inexistente. No incluye el historial de sesiones ni el detalle por área: eso se
+     * define con el detalle por tipo de usuario.
+     */
+    @Transactional(readOnly = true)
+    public SupervisedSummaryResponse supervisedSummary(AuthenticatedUser principal, UUID linkId) {
+        requireProfile(principal, Role.SUPERVISOR);
+        SupervisionLink link = links.findById(linkId)
+                .filter(SupervisionLink::isActive)
+                .filter(l -> l.getSupervisorId().equals(principal.userId()))
+                .orElseThrow(SupervisionService::linkNotFound);
+        UUID supervisedId = link.getSupervisedId();
+        return new SupervisedSummaryResponse(link.getId(), usernames(Set.of(supervisedId)).get(supervisedId),
+                link.getCreatedAt(), progressService.summary(supervisedId), achievementService.list(supervisedId));
+    }
+
     /** Cualquiera de los dos lados corta el vínculo. Uno ajeno o ya cortado responde como inexistente. */
     @Transactional
     public void revoke(AuthenticatedUser principal, UUID linkId) {
@@ -129,8 +153,7 @@ public class SupervisionService {
                 .filter(l -> principal.role() == Role.SUPERVISOR
                         ? l.getSupervisorId().equals(principal.userId())
                         : l.getSupervisedId().equals(principal.userId()))
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.LINK_NOT_FOUND,
-                        "No encontramos ese vínculo."));
+                .orElseThrow(SupervisionService::linkNotFound);
         link.revoke(principal.userId(), clock.instant());
     }
 
@@ -159,6 +182,10 @@ public class SupervisionService {
     private static ApiException forbidden() {
         return new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN,
                 "No tenés acceso a este recurso con el perfil actual.");
+    }
+
+    private static ApiException linkNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.LINK_NOT_FOUND, "No encontramos ese vínculo.");
     }
 
     private static ApiException invalidInvite() {
