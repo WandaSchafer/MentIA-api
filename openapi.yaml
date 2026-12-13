@@ -894,6 +894,28 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /rankings/league:
+    get:
+      tags: [Gamificacion]
+      operationId: getLeagueRanking
+      summary: Grupo de liga de la semana (E2-10)
+      description: |
+        Quien participa entra en un grupo de hasta `mentia.leagues.group-size` personas de su liga la primera vez que
+        suma XP en la semana o que mira su liga. Ordena por XP de la semana, nunca por nivel ni score. Al empezar la
+        semana siguiente sube el `promote-share` de arriba que sumo XP y baja el `demote-share` de abajo.
+        Solo para el perfil USER: con otro perfil responde 403 FORBIDDEN.
+      responses:
+        '200':
+          description: Liga de la semana
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeagueRanking'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /rankings/preferences:
     get:
       tags: [Gamificacion]
@@ -2303,15 +2325,125 @@ components:
           type: boolean
           description: Si eligio aparecer en el ranking mundial
         me:
-          allOf:
-            - $ref: '#/components/schemas/RankingEntry'
+          type: object
           nullable: true
-          description: Su posicion. Null si no participa o todavia no sumo XP esta semana.
+          description: Su posicion, con los campos de RankingEntry. Null si no participa o todavia no sumo XP esta semana.
+          required: [position, username, xp, activeDays, me]
+          properties:
+            position:
+              type: integer
+            username:
+              type: string
+            xp:
+              type: integer
+            activeDays:
+              type: integer
+            me:
+              type: boolean
         entries:
           type: array
           description: Primeras `mentia.leagues.global-top` posiciones
           items:
             $ref: '#/components/schemas/RankingEntry'
+
+    League:
+      type: object
+      required: [tier, name, visualKey]
+      properties:
+        tier:
+          type: integer
+        name:
+          type: string
+        visualKey:
+          type: string
+
+    LeagueRanking:
+      type: object
+      required: [weekStart, weekEnd, participating, league, promoteCount, demoteCount, me, entries, lastWeek]
+      properties:
+        weekStart:
+          type: string
+          format: date
+        weekEnd:
+          type: string
+          format: date
+        participating:
+          type: boolean
+          description: Si eligio participar en las ligas. Si no, league, me y lastWeek vienen en null y entries vacio.
+        league:
+          type: object
+          nullable: true
+          description: Su liga, con los campos de League. Null si no participa.
+          required: [tier, name, visualKey]
+          properties:
+            tier:
+              type: integer
+            name:
+              type: string
+            visualKey:
+              type: string
+        promoteCount:
+          type: integer
+          nullable: true
+          description: Cuantas posiciones de arriba suben si sumaron XP
+        demoteCount:
+          type: integer
+          nullable: true
+        me:
+          type: object
+          nullable: true
+          description: Su posicion, con los campos de LeagueEntry. Null si no participa.
+          required: [position, username, xp, activeDays, me, zone]
+          properties:
+            position:
+              type: integer
+            username:
+              type: string
+            xp:
+              type: integer
+            activeDays:
+              type: integer
+            me:
+              type: boolean
+            zone:
+              type: string
+              enum: [PROMOTE, STAY, DEMOTE]
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeagueEntry'
+        lastWeek:
+          type: object
+          nullable: true
+          description: Resultado de su ultima semana en las ligas
+          required: [from, to, change]
+          properties:
+            from:
+              $ref: '#/components/schemas/League'
+            to:
+              $ref: '#/components/schemas/League'
+            change:
+              type: string
+              enum: [UP, DOWN, SAME]
+
+    LeagueEntry:
+      type: object
+      required: [position, username, xp, activeDays, me, zone]
+      properties:
+        position:
+          type: integer
+        username:
+          type: string
+        xp:
+          type: integer
+        activeDays:
+          type: integer
+        me:
+          type: boolean
+        zone:
+          type: string
+          enum: [PROMOTE, STAY, DEMOTE]
+          description: Si la semana cerrara ahora, sube, se queda o baja
 
     RankingEntry:
       type: object

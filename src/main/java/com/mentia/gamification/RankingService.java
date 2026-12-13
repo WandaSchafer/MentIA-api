@@ -96,20 +96,20 @@ public class RankingService {
         return new GlobalRanking(start, end, participating, participating ? me : null, entries);
     }
 
-    private RankingStore.Preferences current(UUID userId) {
+    RankingStore.Preferences current(UUID userId) {
         return store.preferences(userId).orElse(new RankingStore.Preferences(properties.defaultVisible(),
                 properties.defaultVisible()));
     }
 
     /** Solo el perfil de usuario común usa el ranking (regla 5). */
-    private static void requireCommonUser(AuthenticatedUser user) {
+    static void requireCommonUser(AuthenticatedUser user) {
         if (user.role() != Role.USER) {
             throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN,
                     "El ranking es solo para el perfil de usuario común.");
         }
     }
 
-    private ZoneId zone() {
+    ZoneId zone() {
         MissionActivityQuery query = activityQuery.getIfAvailable();
         return query != null ? query.zone() : ZoneOffset.UTC;
     }

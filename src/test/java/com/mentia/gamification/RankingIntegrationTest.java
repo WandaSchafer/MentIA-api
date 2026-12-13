@@ -60,7 +60,8 @@ class RankingIntegrationTest extends IntegrationTest {
         assertThat(ranking.at("/me/me").asBoolean()).isTrue();
 
         // Quien se oculta puede ver el ranking, pero no aparece y no tiene posición.
-        JsonNode seen = api.json(api.perform(hidden, get("/api/v1/rankings/global")).andExpect(status().isOk()));
+        JsonNode seen = api.json(api.perform(hidden, get("/api/v1/rankings/global")).andExpect(status().isOk())
+                .andExpect(matchesContract()));
         assertThat(seen.get("participating").asBoolean()).isFalse();
         assertThat(seen.get("me").isNull()).isTrue();
 
