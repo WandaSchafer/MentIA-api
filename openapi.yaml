@@ -11,7 +11,7 @@ info:
     - Los errores usan `application/problem+json` (RFC 7807) con un campo `code` estable.
     - Codigos de error usados: VALIDATION_ERROR, USERNAME_TAKEN, INVALID_CREDENTIALS, INVALID_RECOVERY,
       UNAUTHORIZED, FORBIDDEN, ASSESSMENT_REQUIRED, SESSION_NOT_FOUND, SESSION_STATE_INVALID, ITEM_NOT_IN_SESSION,
-      ATTEMPT_CONFLICT, PROFILE_NOT_AVAILABLE.
+      ATTEMPT_CONFLICT, PROFILE_NOT_AVAILABLE, INVALID_INVITE, SUPERVISION_LIMIT, LINK_EXISTS, LINK_NOT_FOUND.
     - Los endpoints marcados "solo ADMIN" requieren ese rol; con rol USER responden 403 FORBIDDEN.
     - Perfiles (E2-02): el JWT lleva el perfil activo (`USER`, `SUPERVISED`, `SUPERVISOR` o `ADMIN`). Los endpoints
       de entrenamiento (todo salvo `/auth/**` y `/admin/**`) responden 403 FORBIDDEN con el perfil `SUPERVISOR`:
@@ -33,6 +33,7 @@ tags:
   - name: Gamificacion
   - name: Notificaciones
   - name: Admin
+  - name: Supervision
 
 paths:
   /auth/register:
@@ -355,6 +356,122 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+
+  /supervision/invites:
+    post:
+      tags: [Supervision]
+      operationId: createSupervisionInvite
+      summary: El supervisado genera un codigo para invitar a su supervisor (E2-03)
+      description: |
+        Solo perfil `SUPERVISED`. El codigo se muestra una sola vez, vence (`mentia.supervision.invite-ttl`) y sirve
+        una vez. Generar uno nuevo deja sin efecto el anterior. La invitacion es el consentimiento del supervisado.
+      responses:
+        '201':
+          description: Codigo de invitacion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /supervision/links:
+    post:
+      tags: [Supervision]
+      operationId: acceptSupervisionInvite
+      summary: El supervisor ingresa el codigo y queda vinculado (E2-03)
+      description: |
+        Solo perfil `SUPERVISOR`. Un codigo inexistente, vencido o usado responde 400 `INVALID_INVITE`, siempre con el
+        mismo mensaje. Si ya acompana a esa persona, 409 `LINK_EXISTS`. Si llego al tope de supervisados
+        (`mentia.supervision.max-supervised`), 409 `SUPERVISION_LIMIT`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptInviteRequest'
+      responses:
+        '201':
+          description: Vinculo creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupervisionLink'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /supervision/links/{linkId}:
+    delete:
+      tags: [Supervision]
+      operationId: revokeSupervisionLink
+      summary: Cortar un vinculo, desde cualquiera de los dos lados (E2-03)
+      description: |
+        Perfil `SUPERVISOR` o `SUPERVISED`, y solo sobre un vinculo activo propio. Uno ajeno, cortado o inexistente
+        responde 404 `LINK_NOT_FOUND`.
+      parameters:
+        - name: linkId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Vinculo cortado
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /supervision/supervised:
+    get:
+      tags: [Supervision]
+      operationId: listSupervised
+      summary: Personas que acompana el supervisor (E2-03)
+      description: Solo perfil `SUPERVISOR`. Vinculos activos, del mas viejo al mas nuevo.
+      responses:
+        '200':
+          description: Vinculos activos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SupervisionLink'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /supervision/supervisors:
+    get:
+      tags: [Supervision]
+      operationId: listSupervisors
+      summary: Quienes acompanan al supervisado (E2-03)
+      description: Solo perfil `SUPERVISED`. Vinculos activos, del mas viejo al mas nuevo.
+      responses:
+        '200':
+          description: Vinculos activos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SupervisionLink'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /admin/metrics/consistency:
     get:
@@ -1101,6 +1218,42 @@ components:
         Perfil activo del token. `USER` entrena; `SUPERVISED` entrena con la version simple; `SUPERVISOR` acompana a
         sus supervisados y no entrena; `ADMIN` habilita herramientas de administracion y debug. Los permisos los
         controla el servidor.
+
+    InviteResponse:
+      type: object
+      required: [code, expiresAt]
+      properties:
+        code:
+          type: string
+          description: Se muestra una sola vez. El servidor solo guarda su hash.
+          example: 7KQ2M-X9PTD
+        expiresAt:
+          type: string
+          format: date-time
+
+    AcceptInviteRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          maxLength: 32
+          description: Se acepta con o sin guion y en mayusculas o minusculas.
+
+    SupervisionLink:
+      type: object
+      required: [linkId, username, since]
+      properties:
+        linkId:
+          type: string
+          format: uuid
+        username:
+          type: string
+          description: Alias de la otra persona del vinculo.
+        since:
+          type: string
+          format: date-time
 
     SwitchProfileRequest:
       type: object
