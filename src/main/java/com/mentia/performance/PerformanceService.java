@@ -8,12 +8,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.IntFunction;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.mentia.catalog.CatalogService;
+import com.mentia.catalog.StageService;
 import com.mentia.catalog.dto.CategoryRef;
+import com.mentia.catalog.dto.StageResponse;
 import com.mentia.engine.AdaptationProperties;
 import com.mentia.engine.EngineProperties;
 import com.mentia.performance.domain.PerformanceProfile;
@@ -35,10 +38,12 @@ public class PerformanceService {
     private final AdaptationProperties adaptation;
     private final Clock clock;
     private final PaceService paceService;
+    private final StageService stageService;
 
     public PerformanceService(PerformanceRepository repository, InitialLevelPolicy initialLevelPolicy,
             CatalogService catalogService, EngineProperties engine, AdaptationProperties adaptation, Clock clock,
-            PaceService paceService) {
+            PaceService paceService, StageService stageService) {
+        this.stageService = stageService;
         this.paceService = paceService;
         this.repository = repository;
         this.initialLevelPolicy = initialLevelPolicy;
@@ -113,13 +118,15 @@ public class PerformanceService {
     public PerformanceProfileResponse profile(UUID userId) {
         Map<UUID, PerformanceSnapshot> current = current(userId);
         Map<UUID, Double> pace = paceService.multipliers(userId);
+        IntFunction<StageResponse> stages = stageService.resolver();
         List<PerformanceProfileResponse.Entry> entries = new ArrayList<>();
         for (CategoryRef category : catalogService.activeCategoryRefs()) {
             PerformanceSnapshot snapshot = current.get(category.id());
             if (snapshot != null) {
+                StageResponse stage = stages.apply(snapshot.level());
                 entries.add(new PerformanceProfileResponse.Entry(category.code(),
-                        Math.round(snapshot.score() * 10) / 10.0, snapshot.level(), engine.stage(snapshot.level()),
-                        snapshot.levelProgress(), paceService.multiplier(pace, category.id()),
+                        Math.round(snapshot.score() * 10) / 10.0, snapshot.level(), stage.number(), stage.name(),
+                        stage.visualKey(), snapshot.levelProgress(), paceService.multiplier(pace, category.id()),
                         snapshot.updatedAt()));
             }
         }

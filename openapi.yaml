@@ -271,6 +271,26 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /stages:
+    get:
+      tags: [Catalogo]
+      operationId: listStages
+      summary: Etapas con nombre (E2-04)
+      description: |
+        Las etapas cargadas, en orden, con los niveles que abarca cada una. Despues de la ultima, los niveles siguen
+        con el nombre de la ultima y un numero ("Abismo 2", "Abismo 3"...), con la misma clave visual.
+      responses:
+        '200':
+          description: Etapas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Stage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /assessment/start:
     post:
       tags: [Sesiones]
@@ -1490,6 +1510,24 @@ components:
         Paleta de colores de los juegos (E2-13): sin pares rojo y verde, sin pares azul y amarillo o de alto contraste.
         Es una preferencia de juego, no un dato de salud. Las sesiones usan solo variantes aptas para la paleta.
 
+    Stage:
+      type: object
+      required: [number, name, visualKey, levelFrom, levelTo]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+          example: Arrecife
+        visualKey:
+          type: string
+          example: arrecife
+        levelFrom:
+          type: integer
+        levelTo:
+          type: integer
+
     Category:
       type: object
       required: [code, name, mvp]
@@ -1514,7 +1552,7 @@ components:
           type: array
           items:
             type: object
-            required: [category, score, level, stage, progress, pace]
+            required: [category, score, level, stage, stageName, stageKey, progress, pace]
             properties:
               category:
                 type: string
@@ -1530,6 +1568,12 @@ components:
                 type: integer
                 minimum: 1
                 description: Etapa del nivel. Cada etapa agrupa `mentia.engine.stage-size` niveles (10 por defecto).
+              stageName:
+                type: string
+                description: Nombre de la etapa (E2-04), por ejemplo "Arrecife".
+              stageKey:
+                type: string
+                description: Clave visual de la etapa para el front (fondo, color o ilustracion).
               pace:
                 type: number
                 minimum: 0
