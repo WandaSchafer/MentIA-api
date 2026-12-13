@@ -71,8 +71,15 @@ mentia:
     # Los "días" de actividad y de racha se cuentan en esta zona (no se guarda la ubicación del usuario).
     time-zone: America/Argentina/Buenos_Aires
     streaks-enabled: true
-    # Sesiones completadas por día como objetivo. 0 = sin objetivo diario (el resumen devuelve dailyGoal: null).
-    daily-goal-sessions: 0
+    # Meta diaria (E2-08): sesiones completadas por día que pide cada meta. La racha cuenta los días que la cumplen.
+    daily-goals: { SOFT: 1, NORMAL: 2, INTENSE: 3 }
+    default-daily-goal: SOFT
+    streak:
+      # Cada 7 días con la meta cumplida se gana un comodín, que salva un día sin cumplirla. Se guardan hasta 2.
+      freeze-every-days: 7
+      max-freezes: 2
+      # Si la racha se cortó ayer, se recupera hoy completando el doble de la meta.
+      repair-multiplier: 2
   metrics:
     # Panel admin: los usuarios se agrupan por días con al menos una sesión completada.
     time-zone: ${mentia.progress.time-zone}

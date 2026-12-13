@@ -4,6 +4,7 @@ import static com.mentia.support.Contract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -55,9 +56,35 @@ class ProgressIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.activeDaysLast30").value(1))
                 .andExpect(jsonPath("$.currentStreakDays").value(1))
                 .andExpect(jsonPath("$.lastSessionAt").isNotEmpty())
-                .andExpect(jsonPath("$.dailyGoal").isEmpty())
+                .andExpect(jsonPath("$.dailyGoal.goal").value("SOFT"))
+                .andExpect(jsonPath("$.dailyGoal.target").value(1))
+                .andExpect(jsonPath("$.dailyGoal.completedToday").value(2))
+                .andExpect(jsonPath("$.dailyGoal.met").value(true))
+                .andExpect(jsonPath("$.streakFreezes").value(0))
+                .andExpect(jsonPath("$.streakRepair").isEmpty())
                 .andExpect(jsonPath("$.gamification.xp").isNumber())
                 .andExpect(matchesContract());
+    }
+
+    @Test
+    void conUnaMetaMasAltaHoyTodaviaNoSumaALaRacha() throws Exception {
+        api.perform(user, put("/api/v1/progress/daily-goal").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"goal\": \"INTENSE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.goal").value("INTENSE"))
+                .andExpect(jsonPath("$.target").value(3))
+                .andExpect(jsonPath("$.completedToday").value(2))
+                .andExpect(jsonPath("$.met").value(false))
+                .andExpect(matchesContract());
+
+        // Dos sesiones no alcanzan la meta intensa: hoy no suma, pero tampoco corta.
+        api.perform(user, get("/api/v1/progress/summary"))
+                .andExpect(jsonPath("$.currentStreakDays").value(0))
+                .andExpect(jsonPath("$.dailyGoal.met").value(false));
+
+        api.perform(user, put("/api/v1/progress/daily-goal").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"goal\": \"OTRA\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

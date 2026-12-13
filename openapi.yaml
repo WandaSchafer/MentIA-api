@@ -748,6 +748,31 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /progress/daily-goal:
+    put:
+      tags: [Progreso]
+      operationId: setDailyGoal
+      summary: Elegir la meta diaria (E2-08)
+      description: |
+        Rige desde hoy. Los dias anteriores de la racha se siguen contando con la meta que tenian.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DailyGoalRequest'
+      responses:
+        '200':
+          description: Meta de hoy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DailyGoal'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /progress/categories:
     get:
       tags: [Progreso]
@@ -1981,7 +2006,7 @@ components:
 
     ProgressSummary:
       type: object
-      required: [sessionsCompleted, sessionsAbandoned, activeDaysLast30]
+      required: [sessionsCompleted, sessionsAbandoned, activeDaysLast30, dailyGoal]
       properties:
         sessionsCompleted:
           type: integer
@@ -1996,18 +2021,63 @@ components:
         currentStreakDays:
           type: integer
           nullable: true
-          description: Null si las rachas no estan habilitadas.
+          description: >-
+            Dias seguidos con la meta diaria cumplida (E2-08). Un dia salvado con un comodin o reparado no suma, pero
+            no corta. Hoy suma si ya se cumplio la meta. Null si las rachas no estan habilitadas.
         dailyGoal:
+          $ref: '#/components/schemas/DailyGoal'
+        gamification:
+          $ref: '#/components/schemas/GamificationState'
+        streakFreezes:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: >-
+            Comodines guardados. Se gana uno cada `mentia.progress.streak.freeze-every-days` dias con la meta cumplida
+            (hasta `max-freezes`) y se usa solo cuando un dia no se cumple la meta. Null si las rachas no estan
+            habilitadas.
+        streakRepair:
           type: object
           nullable: true
-          description: Null si el objetivo diario no esta habilitado.
+          description: >-
+            Racha que se corto ayer y que se recupera si hoy se completan `sessionsNeeded` sesiones (el doble de la
+            meta). Null si no hay nada para recuperar.
+          required: [streakDays, sessionsNeeded, completedToday]
           properties:
-            target:
+            streakDays:
+              type: integer
+            sessionsNeeded:
               type: integer
             completedToday:
               type: integer
-        gamification:
-          $ref: '#/components/schemas/GamificationState'
+
+    DailyGoal:
+      type: object
+      required: [goal, target, completedToday, met]
+      description: Meta diaria de hoy (E2-08).
+      properties:
+        goal:
+          $ref: '#/components/schemas/DailyGoalLevel'
+        target:
+          type: integer
+          description: Sesiones completadas que pide la meta por dia.
+        completedToday:
+          type: integer
+        met:
+          type: boolean
+
+    DailyGoalLevel:
+      type: string
+      enum: [SOFT, NORMAL, INTENSE]
+      description: Meta diaria. Las sesiones por dia de cada una estan en `mentia.progress.daily-goals` (1, 2 y 3).
+
+    DailyGoalRequest:
+      type: object
+      additionalProperties: false
+      required: [goal]
+      properties:
+        goal:
+          $ref: '#/components/schemas/DailyGoalLevel'
 
     CategoryProgress:
       type: object

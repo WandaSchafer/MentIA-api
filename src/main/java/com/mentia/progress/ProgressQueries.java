@@ -4,12 +4,16 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import com.mentia.progress.dto.DailyGoalLevel;
 import com.mentia.progress.dto.SessionHistoryPage;
 
 /**
@@ -70,6 +74,40 @@ class ProgressQueries {
                 FROM training_sessions
                 WHERE user_id = ? AND status = 'COMPLETED' AND type <> 'TRIAL' AND (finished_at AT TIME ZONE ?)::date >= ?
                 ORDER BY day DESC""", LocalDate.class, zone.getId(), userId, zone.getId(), from);
+    }
+
+    /** Sesiones completadas por día (en la zona indicada), desde {@code from} inclusive. */
+    Map<LocalDate, Integer> completedPerDay(UUID userId, ZoneId zone, LocalDate from) {
+        Map<LocalDate, Integer> perDay = new HashMap<>();
+        jdbc.query("""
+                SELECT (finished_at AT TIME ZONE ?)::date AS day, count(*) AS sessions
+                FROM training_sessions
+                WHERE user_id = ? AND status = 'COMPLETED' AND type <> 'TRIAL' AND (finished_at AT TIME ZONE ?)::date >= ?
+                GROUP BY 1""",
+                rs -> {
+                    perDay.put(rs.getObject("day", LocalDate.class), rs.getInt("sessions"));
+                },
+                zone.getId(), userId, zone.getId(), from);
+        return perDay;
+    }
+
+    /** Metas diarias elegidas, por fecha desde la que rigen (E2-08). */
+    TreeMap<LocalDate, DailyGoalLevel> dailyGoals(UUID userId) {
+        TreeMap<LocalDate, DailyGoalLevel> goals = new TreeMap<>();
+        jdbc.query("SELECT effective_from, goal FROM daily_goals WHERE user_id = ?",
+                rs -> {
+                    goals.put(rs.getObject("effective_from", LocalDate.class),
+                            DailyGoalLevel.valueOf(rs.getString("goal")));
+                },
+                userId);
+        return goals;
+    }
+
+    void saveDailyGoal(UUID userId, LocalDate effectiveFrom, DailyGoalLevel goal) {
+        jdbc.update("""
+                INSERT INTO daily_goals (user_id, effective_from, goal) VALUES (?, ?, ?)
+                ON CONFLICT (user_id, effective_from) DO UPDATE SET goal = EXCLUDED.goal""",
+                userId, effectiveFrom, goal.name());
     }
 
     int completedOn(UUID userId, ZoneId zone, LocalDate day) {
