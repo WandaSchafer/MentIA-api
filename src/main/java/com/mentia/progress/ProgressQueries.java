@@ -91,6 +91,15 @@ class ProgressQueries {
         return perDay;
     }
 
+    /** Hora local (0 a 23) en la que terminó cada sesión completada desde {@code from}, ordenadas (E2-14). */
+    List<Integer> completionHours(UUID userId, ZoneId zone, LocalDate from) {
+        return jdbc.queryForList("""
+                SELECT extract(hour FROM finished_at AT TIME ZONE ?)::int AS hour
+                FROM training_sessions
+                WHERE user_id = ? AND status = 'COMPLETED' AND type <> 'TRIAL' AND (finished_at AT TIME ZONE ?)::date >= ?
+                ORDER BY 1""", Integer.class, zone.getId(), userId, zone.getId(), from);
+    }
+
     /** Metas diarias elegidas, por fecha desde la que rigen (E2-08). */
     TreeMap<LocalDate, DailyGoalLevel> dailyGoals(UUID userId) {
         TreeMap<LocalDate, DailyGoalLevel> goals = new TreeMap<>();

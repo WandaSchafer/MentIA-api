@@ -144,13 +144,13 @@ class NotificationIntegrationTest extends IntegrationTest {
         completedSession(trainedToday.id(), today.atTime(0, 1).atZone(zone).toOffsetDateTime());
         given(sender.send(any())).willReturn(PushSender.Result.SENT);
 
-        assertThat(job.run(today)).isEqualTo(1);
+        assertThat(job.run(today, 23)).isEqualTo(1);
         verify(sender).send(endpoint("risk"));
         verify(sender, never()).send(endpoint("done"));
         verify(sender, never()).send(endpoint("none"));
 
         // Una segunda corrida el mismo día no vuelve a avisar.
-        assertThat(job.run(today)).isZero();
+        assertThat(job.run(today, 23)).isZero();
     }
 
     @Test
@@ -162,7 +162,7 @@ class NotificationIntegrationTest extends IntegrationTest {
         completedSession(user.id(), today.minusDays(1).atTime(12, 0).atZone(zone).toOffsetDateTime());
         given(sender.send(any())).willReturn(PushSender.Result.GONE);
 
-        assertThat(job.run(today)).isZero();
+        assertThat(job.run(today, 23)).isZero();
         assertThat(subscriptionsOf(user.id())).isZero();
     }
 

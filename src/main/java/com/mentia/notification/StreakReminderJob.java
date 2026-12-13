@@ -2,6 +2,7 @@ package com.mentia.notification;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -14,7 +15,8 @@ import com.mentia.progress.ProgressService;
 import com.mentia.progress.ProgressService.StreakStatus;
 
 /**
- * Una vez por día avisa a quien todavía no entrenó hoy, incluso sin racha cuando min-streak es 0.
+ * Una vez por día avisa a quien todavía no cumplió la meta de hoy, incluso sin racha cuando min-streak es 0, a la hora
+ * en que suele entrenar (E2-14).
  * Como mucho un aviso por suscripción por día
  * ({@code last_reminded_on}), así un reinicio o una corrida repetida no manda de más.
  */
@@ -39,14 +41,26 @@ public class StreakReminderJob {
 
     @Scheduled(cron = "${mentia.notification.reminder-cron}", zone = "${mentia.progress.time-zone}")
     public void run() {
-        run(LocalDate.now(clock.withZone(progress.timeZone())));
+        ZonedDateTime now = ZonedDateTime.now(clock.withZone(progress.timeZone()));
+        run(now.toLocalDate(), now.getHour());
     }
 
-    /** Devuelve cuántos avisos se mandaron. */
-    int run(LocalDate today) {
+    /**
+     * Avisa a quien todavía no cumplió la meta de hoy, si ya es su hora (E2-14): la hora en que suele entrenar o, sin
+     * historia, {@code reminder.default-hour}. Devuelve cuántos avisos se mandaron.
+     */
+    int run(LocalDate today, int hour) {
         Map<UUID, StreakStatus> statuses = new HashMap<>();
+        Map<UUID, Integer> reminderHours = new HashMap<>();
+        NotificationProperties.Reminder reminder = properties.reminder();
         int sent = 0;
         for (NotificationService.Due due : notifications.due(today)) {
+            int reminderHour = reminderHours.computeIfAbsent(due.userId(), user -> progress
+                    .usualTrainingHour(user, reminder.lookbackDays(), reminder.minSessions())
+                    .orElse(reminder.defaultHour()));
+            if (hour < reminderHour) {
+                continue;
+            }
             StreakStatus status = statuses.computeIfAbsent(due.userId(), progress::streakStatus);
             if (status.streak() < properties.minStreak() || status.trainedToday()) {
                 continue;

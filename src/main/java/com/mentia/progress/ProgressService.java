@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
@@ -103,6 +104,20 @@ public class ProgressService {
         LocalDate today = LocalDate.now(clock.withZone(properties.timeZone()));
         Day day = day(userId, today);
         return new StreakStatus(day.streak().streakDays(), day.completedToday() >= properties.sessionsFor(day.goal()));
+    }
+
+    /**
+     * Hora a la que la persona suele entrenar (E2-14): la mediana de la hora local en que terminó sus sesiones de los
+     * últimos {@code lookbackDays} días. Vacío si tiene menos de {@code minSessions} sesiones en ese período.
+     */
+    @Transactional(readOnly = true)
+    public OptionalInt usualTrainingHour(UUID userId, int lookbackDays, int minSessions) {
+        LocalDate today = LocalDate.now(clock.withZone(properties.timeZone()));
+        List<Integer> hours = queries.completionHours(userId, properties.timeZone(), today.minusDays(lookbackDays));
+        if (hours.isEmpty() || hours.size() < minSessions) {
+            return OptionalInt.empty();
+        }
+        return OptionalInt.of(hours.get((hours.size() - 1) / 2));
     }
 
     /** Racha y meta de hoy, con la meta que regía cada día. Se mira un año hacia atrás como máximo. */

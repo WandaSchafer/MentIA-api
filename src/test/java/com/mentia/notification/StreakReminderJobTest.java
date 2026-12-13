@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -44,7 +45,8 @@ class StreakReminderJobTest {
     private StreakReminderJob withMinimum(int minimum) {
         NotificationProperties properties = new NotificationProperties(true, PushTestKeys.PUBLIC, PushTestKeys.PRIVATE,
                 PushTestKeys.SUBJECT, "0 0 19 * * *", minimum, 5, Duration.ofHours(6), Duration.ofSeconds(3),
-                Duration.ofSeconds(10), List.of("fcm.googleapis.com"));
+                Duration.ofSeconds(10), List.of("fcm.googleapis.com"),
+                new NotificationProperties.Reminder(19, 28, 3));
         return new StreakReminderJob(notifications, progress, sender, properties, Clock.systemUTC());
     }
 
@@ -59,8 +61,30 @@ class StreakReminderJobTest {
         given(progress.streakStatus(user)).willReturn(new StreakStatus(3, false));
         given(sender.send(any())).willReturn(PushSender.Result.SENT);
 
-        assertThat(job.run(TODAY)).isEqualTo(1);
+        assertThat(job.run(TODAY, 23)).isEqualTo(1);
         verify(notifications).markReminded(subscription, TODAY);
+    }
+
+    @Test
+    void remindsAtTheHourThePersonUsuallyTrains() {
+        due(subscription);
+        given(progress.usualTrainingHour(user, 28, 3)).willReturn(OptionalInt.of(8));
+        given(progress.streakStatus(user)).willReturn(new StreakStatus(3, false));
+        given(sender.send(any())).willReturn(PushSender.Result.SENT);
+
+        assertThat(job.run(TODAY, 7)).isZero();
+        assertThat(job.run(TODAY, 8)).isEqualTo(1);
+    }
+
+    @Test
+    void withoutHistoryWaitsForTheDefaultHour() {
+        due(subscription);
+        given(progress.streakStatus(user)).willReturn(new StreakStatus(3, false));
+        given(sender.send(any())).willReturn(PushSender.Result.SENT);
+
+        assertThat(job.run(TODAY, 18)).isZero();
+        verify(sender, never()).send(any());
+        assertThat(job.run(TODAY, 19)).isEqualTo(1);
     }
 
     @Test
@@ -70,7 +94,7 @@ class StreakReminderJobTest {
         given(progress.streakStatus(user)).willReturn(new StreakStatus(0, false));
         given(sender.send(any())).willReturn(PushSender.Result.SENT);
 
-        assertThat(job.run(TODAY)).isEqualTo(1);
+        assertThat(job.run(TODAY, 23)).isEqualTo(1);
         verify(notifications).markReminded(subscription, TODAY);
     }
 
@@ -80,7 +104,7 @@ class StreakReminderJobTest {
         due(subscription);
         given(progress.streakStatus(user)).willReturn(new StreakStatus(0, true));
 
-        assertThat(job.run(TODAY)).isZero();
+        assertThat(job.run(TODAY, 23)).isZero();
         verifyNoInteractions(sender);
     }
 
@@ -94,7 +118,7 @@ class StreakReminderJobTest {
         given(progress.streakStatus(user)).willReturn(new StreakStatus(streak, false));
         given(sender.send(endpoint, WebPushEncryptionTest.RECEIVER, WebPushEncryptionTest.AUTH, streak > 0))
                 .willReturn(PushSender.Result.SENT);
-        assertThat(job.run(TODAY)).isEqualTo(1);
+        assertThat(job.run(TODAY, 23)).isEqualTo(1);
         verify(sender).send(endpoint, WebPushEncryptionTest.RECEIVER, WebPushEncryptionTest.AUTH, streak > 0);
     }
 
@@ -103,7 +127,7 @@ class StreakReminderJobTest {
         due(subscription);
         given(progress.streakStatus(user)).willReturn(new StreakStatus(3, true));
 
-        assertThat(job.run(TODAY)).isZero();
+        assertThat(job.run(TODAY, 23)).isZero();
         verifyNoInteractions(sender);
     }
 
@@ -112,7 +136,7 @@ class StreakReminderJobTest {
         due(subscription);
         given(progress.streakStatus(user)).willReturn(new StreakStatus(1, false));
 
-        assertThat(job.run(TODAY)).isZero();
+        assertThat(job.run(TODAY, 23)).isZero();
         verifyNoInteractions(sender);
     }
 
@@ -122,7 +146,7 @@ class StreakReminderJobTest {
         given(progress.streakStatus(user)).willReturn(new StreakStatus(5, false));
         given(sender.send(any())).willReturn(PushSender.Result.GONE);
 
-        assertThat(job.run(TODAY)).isZero();
+        assertThat(job.run(TODAY, 23)).isZero();
         verify(notifications).remove(subscription);
         verify(notifications, never()).markReminded(any(), any());
     }
@@ -133,7 +157,7 @@ class StreakReminderJobTest {
         given(progress.streakStatus(user)).willReturn(new StreakStatus(5, false));
         given(sender.send(any())).willReturn(PushSender.Result.FAILED);
 
-        assertThat(job.run(TODAY)).isZero();
+        assertThat(job.run(TODAY, 23)).isZero();
         verify(notifications, never()).markReminded(any(), any());
         verify(notifications, never()).remove(any());
     }
@@ -145,7 +169,7 @@ class StreakReminderJobTest {
         given(progress.streakStatus(user)).willReturn(new StreakStatus(4, false));
         given(sender.send(any())).willReturn(PushSender.Result.SENT);
 
-        assertThat(job.run(TODAY)).isEqualTo(2);
+        assertThat(job.run(TODAY, 23)).isEqualTo(2);
         verify(progress).streakStatus(user);
     }
 }

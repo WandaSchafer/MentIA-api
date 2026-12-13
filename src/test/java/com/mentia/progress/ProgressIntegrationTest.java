@@ -35,6 +35,9 @@ class ProgressIntegrationTest extends IntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    ProgressService progressService;
+
     ApiClient.User user;
 
     @BeforeEach
@@ -64,6 +67,13 @@ class ProgressIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.streakRepair").isEmpty())
                 .andExpect(jsonPath("$.gamification.xp").isNumber())
                 .andExpect(matchesContract());
+    }
+
+    @Test
+    void laHoraHabitualNecesitaSuficientesSesiones() {
+        // En el setUp completó 2 sesiones hoy: con mínimo 3 no alcanza, con mínimo 2 sí.
+        assertThat(progressService.usualTrainingHour(user.id(), 28, 3)).isEmpty();
+        assertThat(progressService.usualTrainingHour(user.id(), 28, 2)).isPresent();
     }
 
     @Test
