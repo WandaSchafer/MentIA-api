@@ -4,6 +4,7 @@ import static com.mentia.support.Contract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.HashSet;
@@ -59,6 +60,60 @@ class UnlockIntegrationTest extends IntegrationTest {
         assertThat(game(area(unlocks(user), "ATENCION"), "STROOP").get("unlocked").asBoolean()).isTrue();
         // El resto de las áreas no cambia.
         assertThat(game(area(unlocks(user), "MEMORIA_TRABAJO"), "N_BACK").get("unlocked").asBoolean()).isFalse();
+    }
+
+    @Test
+    void unJuegoBloqueadoSePruebaUnaVezSinMoverElNivel() throws Exception {
+        ApiClient.User user = api.skipAssessment(api.newUser());
+        assertThat(game(area(unlocks(user), "ATENCION"), "STROOP").get("trialAvailable").asBoolean()).isTrue();
+        assertThat(game(area(unlocks(user), "ATENCION"), "ODD_ONE_OUT").get("trialAvailable").asBoolean()).isFalse();
+
+        JsonNode trial = api.json(api.perform(user, post("/api/v1/unlocks/{code}/trial", "STROOP"))
+                .andExpect(status().isCreated())
+                .andExpect(matchesContract()));
+        assertThat(trial.get("type").asText()).isEqualTo("TRIAL");
+        assertThat(trial.get("items")).hasSize(1);
+        JsonNode item = trial.get("items").get(0);
+        assertThat(item.get("exerciseCode").asText()).isEqualTo("STROOP");
+        assertThat(item.get("difficultyLevel").asInt()).isEqualTo(3);
+        assertThat(trial.at("/rationale/0/code").asText()).isEqualTo("TRIAL");
+        String id = trial.get("id").asText();
+
+        // Pedirla de nuevo la retoma.
+        api.perform(user, post("/api/v1/unlocks/{code}/trial", "STROOP"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id));
+
+        api.perform(user, post("/api/v1/sessions/{id}/start", id)).andExpect(status().isOk());
+        api.attempt(user, id, item.get("sessionItemId").asText(), 1.0, 500).andExpect(status().isCreated());
+        JsonNode result = api.json(api.perform(user, post("/api/v1/sessions/{id}/complete", id))
+                .andExpect(status().isOk())
+                .andExpect(matchesContract()));
+        assertThat(result.get("gamification").isNull()).isTrue();
+
+        // No cambió el nivel, no sumó XP ni sesiones, y la prueba ya se usó.
+        assertThat(area(unlocks(user), "ATENCION").get("level").asInt()).isEqualTo(1);
+        JsonNode stroop = game(area(unlocks(user), "ATENCION"), "STROOP");
+        assertThat(stroop.get("unlocked").asBoolean()).isFalse();
+        assertThat(stroop.get("trialAvailable").asBoolean()).isFalse();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM user_progress WHERE user_id = ?", Integer.class,
+                user.id())).isZero();
+        api.perform(user, post("/api/v1/unlocks/{code}/trial", "STROOP"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TRIAL_USED"));
+    }
+
+    @Test
+    void noSePruebaUnJuegoDesbloqueadoNiUnoQueNoExiste() throws Exception {
+        ApiClient.User user = api.skipAssessment(api.newUser());
+        api.perform(user, post("/api/v1/unlocks/{code}/trial", "ODD_ONE_OUT"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("GAME_ALREADY_UNLOCKED"))
+                .andExpect(matchesContract());
+        api.perform(user, post("/api/v1/unlocks/{code}/trial", "NO_EXISTE"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("GAME_NOT_FOUND"))
+                .andExpect(matchesContract());
     }
 
     private JsonNode unlocks(ApiClient.User user) throws Exception {

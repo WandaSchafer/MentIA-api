@@ -52,13 +52,14 @@ class ProgressQueries {
     }
 
     int countByStatus(UUID userId, String status) {
-        return jdbc.queryForObject("SELECT count(*) FROM training_sessions WHERE user_id = ? AND status = ?",
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM training_sessions WHERE user_id = ? AND status = ? AND type <> 'TRIAL'",
                 Integer.class, userId, status);
     }
 
     Instant lastCompletedAt(UUID userId) {
         return instant(jdbc.queryForObject(
-                "SELECT max(finished_at) FROM training_sessions WHERE user_id = ? AND status = 'COMPLETED'",
+                "SELECT max(finished_at) FROM training_sessions WHERE user_id = ? AND status = 'COMPLETED' AND type <> 'TRIAL'",
                 Timestamp.class, userId));
     }
 
@@ -67,14 +68,14 @@ class ProgressQueries {
         return jdbc.queryForList("""
                 SELECT DISTINCT (finished_at AT TIME ZONE ?)::date AS day
                 FROM training_sessions
-                WHERE user_id = ? AND status = 'COMPLETED' AND (finished_at AT TIME ZONE ?)::date >= ?
+                WHERE user_id = ? AND status = 'COMPLETED' AND type <> 'TRIAL' AND (finished_at AT TIME ZONE ?)::date >= ?
                 ORDER BY day DESC""", LocalDate.class, zone.getId(), userId, zone.getId(), from);
     }
 
     int completedOn(UUID userId, ZoneId zone, LocalDate day) {
         return jdbc.queryForObject("""
                 SELECT count(*) FROM training_sessions
-                WHERE user_id = ? AND status = 'COMPLETED' AND (finished_at AT TIME ZONE ?)::date = ?""",
+                WHERE user_id = ? AND status = 'COMPLETED' AND type <> 'TRIAL' AND (finished_at AT TIME ZONE ?)::date = ?""",
                 Integer.class, userId, zone.getId(), day);
     }
 
@@ -89,7 +90,7 @@ class ProgressQueries {
                 FROM attempts a
                 JOIN training_sessions s ON s.id = a.session_id
                 JOIN categories c ON c.id = a.category_id
-                WHERE a.user_id = ? AND s.status = 'COMPLETED'
+                WHERE a.user_id = ? AND s.status = 'COMPLETED' AND s.type <> 'TRIAL'
                   AND (a.created_at AT TIME ZONE ?)::date BETWEEN ? AND ?
                 GROUP BY 1, 2
                 ORDER BY 1, 2""",
