@@ -38,7 +38,8 @@ class PushTestServiceTest {
     private PushTestService service(boolean enabled) {
         NotificationProperties properties = new NotificationProperties(enabled, PushTestKeys.PUBLIC,
                 PushTestKeys.PRIVATE, PushTestKeys.SUBJECT, "0 0 19 * * *", 1, 5, Duration.ofHours(6),
-                Duration.ofSeconds(3), Duration.ofSeconds(10), List.of("fcm.googleapis.com"));
+                Duration.ofSeconds(3), Duration.ofSeconds(10), List.of("fcm.googleapis.com"),
+                new NotificationProperties.Reminder(19, 28, 3));
         return new PushTestService(auth, notifications, sender, properties, progress);
     }
 

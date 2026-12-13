@@ -23,7 +23,8 @@ class NotificationServiceTest {
     private NotificationService service(boolean enabled) {
         NotificationProperties properties = new NotificationProperties(enabled, PushTestKeys.PUBLIC,
                 PushTestKeys.PRIVATE, PushTestKeys.SUBJECT, "0 0 19 * * *", 1, 5, Duration.ofHours(6),
-                Duration.ofSeconds(3), Duration.ofSeconds(10), List.of("fcm.googleapis.com"));
+                Duration.ofSeconds(3), Duration.ofSeconds(10), List.of("fcm.googleapis.com"),
+                new NotificationProperties.Reminder(19, 28, 3));
         return new NotificationService(repository, properties,
                 new PushEndpointPolicy(properties.allowedHostSuffixes()), Clock.systemUTC());
     }
@@ -52,7 +53,8 @@ class NotificationServiceTest {
     void propertiesNeverPrintTheirSecrets() {
         NotificationProperties properties = new NotificationProperties(true, PushTestKeys.PUBLIC,
                 PushTestKeys.PRIVATE, PushTestKeys.SUBJECT, "0 0 19 * * *", 1, 5, Duration.ofHours(6),
-                Duration.ofSeconds(3), Duration.ofSeconds(10), List.of("fcm.googleapis.com"));
+                Duration.ofSeconds(3), Duration.ofSeconds(10), List.of("fcm.googleapis.com"),
+                new NotificationProperties.Reminder(19, 28, 3));
         assertThat(properties.toString()).doesNotContain(PushTestKeys.PRIVATE);
     }
 }

@@ -97,8 +97,16 @@ mentia:
     vapid-private-key: ${MENTIA_PUSH_PRIVATE_KEY:}
     # URL https del front (o mailto:) con la que esta API se identifica ante el servicio de push.
     subject: ${MENTIA_PUSH_SUBJECT:}
-    # Se evalúa en mentia.progress.time-zone. Un aviso por suscripción por día como máximo.
-    reminder-cron: "0 0 19 * * *"
+    # Se evalúa en mentia.progress.time-zone. Corre cada hora y avisa a cada persona a su hora (E2-14).
+    # Un aviso por suscripción por día como máximo.
+    reminder-cron: "0 0 * * * *"
+    reminder:
+      # Hora del aviso para quien todavía no tiene historia suficiente.
+      default-hour: 19
+      # La hora habitual es la mediana de la hora en que terminó sus sesiones de los últimos 28 días,
+      # si tiene al menos 3.
+      lookback-days: 28
+      min-sessions: 3
     # 0 incluye también a quien aún no empezó o perdió la racha, siempre que hoy no haya entrenado.
     min-streak: 0
     max-subscriptions-per-user: 5
