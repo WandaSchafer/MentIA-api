@@ -105,6 +105,12 @@ public class AuthService {
                 .collect(Collectors.toMap(User::getId, User::getUsername));
     }
 
+    /** Si la cuenta es de una persona supervisada (E2-11: sin modificadores; E2-07: perfil cuidadoso). */
+    @Transactional(readOnly = true)
+    public boolean isSupervised(UUID userId) {
+        return userRepository.findById(userId).map(u -> u.getRole() == Role.SUPERVISED).orElse(false);
+    }
+
     /** Alias de las cuentas de usuario común entre esos ids, para el ranking (E2-10). Supervisados y admins no entran. */
     @Transactional(readOnly = true)
     public Map<UUID, String> findCommonUsernames(Collection<UUID> ids) {

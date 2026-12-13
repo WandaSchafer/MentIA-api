@@ -15,6 +15,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.mentia.auth.AuthService;
+import com.mentia.catalog.ModifierCatalog;
+import com.mentia.engine.ModifierPicker;
+import com.mentia.engine.ModifierProperties;
 import com.mentia.catalog.CatalogService;
 import com.mentia.catalog.VariantSelector;
 import com.mentia.catalog.dto.CategoryRef;
@@ -62,12 +66,19 @@ public class SessionGenerationService {
     private final RandomGenerator random;
     private final PaceService paceService;
     private final ObjectProvider<PlayableExercisesQuery> playableQuery;
+    private final ModifierCatalog modifierCatalog;
+    private final ModifierProperties modifierProperties;
+    private final AuthService authService;
 
     public SessionGenerationService(SessionService sessionService, SessionRepository repository,
             SessionHistoryService historyService, PerformanceService performanceService, ProfileService profileService,
             CatalogService catalogService, VariantSelector variantSelector, SessionPlanner planner,
             EngineProperties engine, RotationProperties rotation, RandomGenerator random, PaceService paceService,
-            ObjectProvider<PlayableExercisesQuery> playableQuery) {
+            ObjectProvider<PlayableExercisesQuery> playableQuery, ModifierCatalog modifierCatalog,
+            ModifierProperties modifierProperties, AuthService authService) {
+        this.modifierCatalog = modifierCatalog;
+        this.modifierProperties = modifierProperties;
+        this.authService = authService;
         this.playableQuery = playableQuery;
         this.paceService = paceService;
         this.sessionService = sessionService;
@@ -166,9 +177,33 @@ public class SessionGenerationService {
             itemsByCategory.merge(codeByCategory.get(choice.categoryId()), 1, Integer::sum);
         }
 
+        Optional<ModifierPicker.Pick> modifier = pickModifier(userId, items);
+        modifier.ifPresent(pick -> {
+            PlannedItem item = items.get(pick.itemIndex());
+            items.set(pick.itemIndex(), new PlannedItem(item.exerciseId(), item.variantId(), item.categoryId(),
+                    item.difficultyLevel(), item.seed(),
+                    ModifierPicker.apply(item.params(), pick.modifier(), item.estimatedSeconds()),
+                    item.estimatedSeconds(), item.targetResponseMs()));
+        });
+
         List<Map<String, Object>> rationale = RationaleBuilder.build(itemsByCategory, scoresByCode(performance,
                 codeByCategory), namesByCode(), lastAdaptations(userId));
+        modifier.ifPresent(pick -> RationaleBuilder.addModifier(rationale,
+                codeByCategory.get(items.get(pick.itemIndex()).categoryId()), pick.modifier().name(),
+                catalogService.exercise(items.get(pick.itemIndex()).exerciseId()).name()));
         return new Generated(sessionService.create(userId, SessionType.TRAINING, minutes, items, rationale), true);
+    }
+
+    /** Como máximo un modificador por sesión, nunca para el supervisado (E2-11). */
+    private Optional<ModifierPicker.Pick> pickModifier(UUID userId, List<PlannedItem> items) {
+        if (!modifierProperties.enabled() || authService.isSupervised(userId)) {
+            return Optional.empty();
+        }
+        List<ModifierPicker.Candidate> candidates = items.stream()
+                .map(i -> new ModifierPicker.Candidate(catalogService.exercise(i.exerciseId()).code(),
+                        i.difficultyLevel(), i.estimatedSeconds()))
+                .toList();
+        return ModifierPicker.pick(candidates, modifierCatalog.active(), modifierProperties.sessionChance(), random);
     }
 
     private static Map<String, Double> scoresByCode(Map<UUID, PerformanceSnapshot> performance,

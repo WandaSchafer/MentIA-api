@@ -1932,7 +1932,10 @@ components:
         params:
           type: object
           additionalProperties: true
-          description: Parametros del nivel (longitud, tiempo de exposicion, distractores). Su forma depende de `exerciseType`.
+          description: |
+            Parametros del nivel (longitud, tiempo de exposicion, distractores). Su forma depende de `exerciseType`.
+            Si el item trae un modificador (E2-11), suma `modifier` (`MIRROR` o `COUNTDOWN`) y, con `COUNTDOWN`,
+            `roundLimitMs`: el tiempo limite para responder toda la ronda. Como maximo un item por sesion.
         content:
           type: object
           additionalProperties: true
@@ -1946,7 +1949,7 @@ components:
       properties:
         code:
           type: string
-          enum: [FOCUS_LOWER_PERFORMANCE, LEVEL_UP, LEVEL_KEEP, LEVEL_DOWN, VARIETY_ROTATION, TRIAL]
+          enum: [FOCUS_LOWER_PERFORMANCE, LEVEL_UP, LEVEL_KEEP, LEVEL_DOWN, VARIETY_ROTATION, TRIAL, MODIFIER]
         category:
           type: string
           nullable: true
