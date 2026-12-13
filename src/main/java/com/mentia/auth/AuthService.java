@@ -105,6 +105,14 @@ public class AuthService {
                 .collect(Collectors.toMap(User::getId, User::getUsername));
     }
 
+    /** Alias de las cuentas de usuario común entre esos ids, para el ranking (E2-10). Supervisados y admins no entran. */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> findCommonUsernames(Collection<UUID> ids) {
+        return userRepository.findAllById(ids).stream()
+                .filter(u -> u.getRole() == Role.USER)
+                .collect(Collectors.toMap(User::getId, User::getUsername));
+    }
+
     public void logout(AuthenticatedUser user) {
         revocationService.revoke(user.jti(), user.expiresAt());
     }

@@ -873,6 +873,68 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /rankings/global:
+    get:
+      tags: [Gamificacion]
+      operationId: getGlobalRanking
+      summary: Ranking mundial de la semana (E2-10)
+      description: |
+        Ordena por XP ganado en la semana (lunes a domingo, zona de actividad) y muestra los dias con actividad.
+        Nunca usa nivel ni score. Solo usuarios comunes que eligieron aparecer; los supervisados y los admins no entran.
+        Solo para el perfil USER: con otro perfil responde 403 FORBIDDEN.
+      responses:
+        '200':
+          description: Ranking de la semana
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GlobalRanking'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /rankings/preferences:
+    get:
+      tags: [Gamificacion]
+      operationId: getRankingPreferences
+      summary: Si aparece en el ranking mundial y en las ligas (E2-10)
+      description: Sin eleccion previa vale `mentia.leagues.default-visible`. Solo para el perfil USER.
+      responses:
+        '200':
+          description: Preferencias
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RankingPreferences'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags: [Gamificacion]
+      operationId: updateRankingPreferences
+      summary: Aparecer o no en el ranking mundial y en las ligas (E2-10)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RankingPreferences'
+      responses:
+        '200':
+          description: Preferencias guardadas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RankingPreferences'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /missions:
     get:
       tags: [Gamificacion]
@@ -2215,6 +2277,58 @@ components:
                 type: number
               sessions:
                 type: integer
+
+    RankingPreferences:
+      type: object
+      required: [global, leagues]
+      properties:
+        global:
+          type: boolean
+          description: Aparece en el ranking mundial
+        leagues:
+          type: boolean
+          description: Aparece en las ligas
+
+    GlobalRanking:
+      type: object
+      required: [weekStart, weekEnd, participating, me, entries]
+      properties:
+        weekStart:
+          type: string
+          format: date
+        weekEnd:
+          type: string
+          format: date
+        participating:
+          type: boolean
+          description: Si eligio aparecer en el ranking mundial
+        me:
+          allOf:
+            - $ref: '#/components/schemas/RankingEntry'
+          nullable: true
+          description: Su posicion. Null si no participa o todavia no sumo XP esta semana.
+        entries:
+          type: array
+          description: Primeras `mentia.leagues.global-top` posiciones
+          items:
+            $ref: '#/components/schemas/RankingEntry'
+
+    RankingEntry:
+      type: object
+      required: [position, username, xp, activeDays, me]
+      properties:
+        position:
+          type: integer
+        username:
+          type: string
+        xp:
+          type: integer
+          description: XP ganado en la semana
+        activeDays:
+          type: integer
+          description: Dias de la semana con al menos una sesion con XP
+        me:
+          type: boolean
 
     WeeklyMissions:
       type: object
