@@ -453,6 +453,36 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /supervision/supervised/{linkId}/summary:
+    get:
+      tags: [Supervision]
+      operationId: getSupervisedSummary
+      summary: Resumen de una persona que acompana el supervisor (E2-03)
+      description: |
+        Solo perfil `SUPERVISOR` y solo con un vinculo activo propio; si no, 404 `LINK_NOT_FOUND`. Devuelve el resumen
+        de progreso (sesiones, dias activos, racha y XP) y los logros. Es desempeno dentro de MentIA, comparado solo con
+        la misma persona.
+      parameters:
+        - name: linkId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Resumen del supervisado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupervisedSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /supervision/supervisors:
     get:
       tags: [Supervision]
@@ -1254,6 +1284,25 @@ components:
         since:
           type: string
           format: date-time
+
+    SupervisedSummary:
+      type: object
+      required: [linkId, username, since, progress, achievements]
+      properties:
+        linkId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        since:
+          type: string
+          format: date-time
+        progress:
+          $ref: '#/components/schemas/ProgressSummary'
+        achievements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Achievement'
 
     SwitchProfileRequest:
       type: object

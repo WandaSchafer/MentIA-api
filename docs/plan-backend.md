@@ -470,6 +470,7 @@ Decidido con Wanda (12/12/2026): el supervisado no se arma la cuenta solo, siemp
   - Endpoints: `POST /supervision/invites` (supervisado), `POST /supervision/links` con el código (supervisor), `GET /supervision/supervised` (supervisor), `GET /supervision/supervisors` (supervisado) y `DELETE /supervision/links/{linkId}` (cualquiera de los dos). Cada lado ve el alias de la otra persona.
   - Errores nuevos: `400 INVALID_INVITE` (siempre el mismo mensaje), `409 LINK_EXISTS`, `409 SUPERVISION_LIMIT` y `404 LINK_NOT_FOUND`.
   - `SupervisionService.isActiveSupervisor(supervisorId, supervisedId)` es el punto que van a usar los módulos que muestren datos de un supervisado.
+- Implementado así (segundo PR): `GET /supervision/supervised/{linkId}/summary`, solo perfil supervisor y con un vínculo activo propio (si no, `404 LINK_NOT_FOUND`). Devuelve el resumen de progreso (sesiones, días activos, racha y XP) y los logros del supervisado, usando `ProgressService` y `AchievementService`. El historial de sesiones y el detalle por área quedan para el detalle por tipo de usuario.
 
 #### E2-04 Escala de dificultad sin tope y etapas
 - Se saca el tope de `mentia.engine.level-max` (o pasa a un valor de seguridad alto y configurable). La base ya acepta niveles mayores a 10 (los `CHECK` de nivel solo piden `>= 1`), así que el tope está solo en la configuración y en las filas de `exercise_levels`.
