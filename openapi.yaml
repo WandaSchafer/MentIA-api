@@ -1404,7 +1404,7 @@ components:
 
     Profile:
       type: object
-      required: [ageRange, sessionMinutes, goals, onboardingCompleted, assessmentCompleted]
+      required: [ageRange, sessionMinutes, goals, onboardingCompleted, assessmentCompleted, colorPalette, hideColorGames]
       properties:
         ageRange:
           $ref: '#/components/schemas/AgeRange'
@@ -1427,6 +1427,11 @@ components:
         assessmentCompleted:
           type: boolean
           readOnly: true
+        colorPalette:
+          $ref: '#/components/schemas/ColorPalette'
+        hideColorGames:
+          type: boolean
+          description: Si es true, los juegos que dependen de distinguir colores no aparecen (E2-13).
 
     ProfileUpdate:
       type: object
@@ -1447,6 +1452,18 @@ components:
             type: string
         onboardingCompleted:
           type: boolean
+        colorPalette:
+          $ref: '#/components/schemas/ColorPalette'
+        hideColorGames:
+          type: boolean
+
+    ColorPalette:
+      type: string
+      enum: [DEFAULT, RED_GREEN_SAFE, BLUE_YELLOW_SAFE, HIGH_CONTRAST]
+      default: DEFAULT
+      description: >-
+        Paleta de colores de los juegos (E2-13): sin pares rojo y verde, sin pares azul y amarillo o de alto contraste.
+        Es una preferencia de juego, no un dato de salud. Las sesiones usan solo variantes aptas para la paleta.
 
     Category:
       type: object

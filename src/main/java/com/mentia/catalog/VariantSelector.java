@@ -10,5 +10,13 @@ import com.mentia.catalog.dto.VariantDefinition;
  */
 public interface VariantSelector {
 
-    VariantDefinition pick(UUID userId, UUID exerciseId, int level);
+    /** Paleta de colores de referencia (E2-13). */
+    String DEFAULT_PALETTE = "DEFAULT";
+
+    default VariantDefinition pick(UUID userId, UUID exerciseId, int level) {
+        return pick(userId, exerciseId, level, DEFAULT_PALETTE);
+    }
+
+    /** Solo entre las variantes que sirven para la paleta de la persona (E2-13). */
+    VariantDefinition pick(UUID userId, UUID exerciseId, int level, String palette);
 }

@@ -48,6 +48,13 @@ public class TrainingProfile implements Persistable<UUID> {
     @Column(name = "onboarding_completed_at")
     private Instant onboardingCompletedAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "color_palette", nullable = false, length = 20)
+    private ColorPalette colorPalette = ColorPalette.DEFAULT;
+
+    @Column(name = "hide_color_games", nullable = false)
+    private boolean hideColorGames;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -95,6 +102,22 @@ public class TrainingProfile implements Persistable<UUID> {
             return true;
         }
         return false;
+    }
+
+    public void changeColorPalette(ColorPalette colorPalette) {
+        this.colorPalette = colorPalette;
+    }
+
+    public void changeHideColorGames(boolean hideColorGames) {
+        this.hideColorGames = hideColorGames;
+    }
+
+    public ColorPalette getColorPalette() {
+        return colorPalette;
+    }
+
+    public boolean isHideColorGames() {
+        return hideColorGames;
     }
 
     public void touch(Instant now) {

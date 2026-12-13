@@ -15,6 +15,8 @@ import com.mentia.catalog.dto.ExerciseDefinition;
 import com.mentia.catalog.dto.LevelDefinition;
 import com.mentia.catalog.dto.VariantDefinition;
 import com.mentia.engine.EngineProperties;
+import com.mentia.profile.ProfileService;
+import com.mentia.profile.dto.ColorPreferences;
 import com.mentia.session.SessionService;
 import com.mentia.session.domain.PlannedItem;
 import com.mentia.session.domain.SessionType;
@@ -22,8 +24,8 @@ import com.mentia.session.dto.SessionResponse;
 
 /**
  * Evaluación inicial (BACK-07): {@code exercises-per-category} ejercicios por cada categoría activa del MVP,
- * todos al nivel {@code initial-level}, sin rotación ni rationale. Usa siempre la primera variante activa de
- * cada ejercicio para que la evaluación sea comparable entre usuarios y entre repeticiones.
+ * todos al nivel {@code initial-level}, sin rotación ni rationale. Usa siempre la primera variante activa (apta para
+ * la paleta de la persona, E2-13) de cada ejercicio para que la evaluación sea comparable entre repeticiones.
  * El nivel inicial se calcula al cerrar la sesión ({@code SessionLifecycleService}).
  */
 @Service
@@ -35,10 +37,12 @@ public class AssessmentService {
     private final AssessmentProperties assessment;
     private final EngineProperties engine;
     private final RandomGenerator random;
+    private final ProfileService profileService;
 
     public AssessmentService(SessionService sessionService, CatalogService catalogService,
             PerformanceService performanceService, AssessmentProperties assessment, EngineProperties engine,
-            RandomGenerator random) {
+            RandomGenerator random, ProfileService profileService) {
+        this.profileService = profileService;
         this.sessionService = sessionService;
         this.catalogService = catalogService;
         this.performanceService = performanceService;
@@ -62,7 +66,7 @@ public class AssessmentService {
             }
         }
 
-        List<PlannedItem> items = plannedItems();
+        List<PlannedItem> items = plannedItems(profileService.colorPreferences(userId));
         int totalSeconds = items.stream().mapToInt(PlannedItem::estimatedSeconds).sum();
         int plannedMinutes = Math.max(1, (int) Math.ceil(totalSeconds / 60.0));
         SessionResponse session = sessionService.create(userId, SessionType.INITIAL_ASSESSMENT, plannedMinutes,
@@ -81,13 +85,19 @@ public class AssessmentService {
                 catalogService.activeMvpCategories().stream().map(CategoryRef::id).toList());
     }
 
-    private List<PlannedItem> plannedItems() {
+    /**
+     * {@code exercises-per-category} ítems por categoría. Con {@code hideColorGames} se saltean los juegos de colores
+     * y, si no alcanzan los que quedan, se repiten (con otra semilla) para que todas las áreas tengan los mismos ítems.
+     */
+    private List<PlannedItem> plannedItems(ColorPreferences colors) {
         List<PlannedItem> items = new ArrayList<>();
         for (CategoryRef category : catalogService.activeMvpCategories()) {
-            catalogService.activeExercises(category.code()).stream()
-                    .limit(assessment.exercisesPerCategory())
-                    .map(this::planned)
-                    .forEach(items::add);
+            List<ExerciseDefinition> exercises = catalogService.activeExercises(category.code()).stream()
+                    .filter(e -> !(colors.hideColorGames() && e.colorDependent()))
+                    .toList();
+            for (int i = 0; i < assessment.exercisesPerCategory() && !exercises.isEmpty(); i++) {
+                items.add(planned(exercises.get(i % exercises.size()), colors.paletteCode()));
+            }
         }
         if (items.isEmpty()) {
             throw new IllegalStateException("No hay ejercicios activos en las categorías del MVP");
@@ -95,13 +105,16 @@ public class AssessmentService {
         return items;
     }
 
-    private PlannedItem planned(ExerciseDefinition exercise) {
+    private PlannedItem planned(ExerciseDefinition exercise, String palette) {
         List<VariantDefinition> variants = catalogService.activeVariants(exercise.id());
         if (variants.isEmpty()) {
             throw new IllegalStateException("El ejercicio " + exercise.code() + " no tiene variantes activas");
         }
+        // La primera variante apta para la paleta, para que la evaluación sea comparable entre repeticiones.
+        VariantDefinition variant = variants.stream().filter(v -> v.suits(palette)).findFirst()
+                .orElse(variants.getFirst());
         LevelDefinition level = catalogService.level(exercise.id(), engine.initialLevel());
-        return new PlannedItem(exercise.id(), variants.getFirst().id(), exercise.categoryId(), level.level(),
+        return new PlannedItem(exercise.id(), variant.id(), exercise.categoryId(), level.level(),
                 random.nextLong(), level.params(), level.estimatedSeconds(), level.targetResponseMs());
     }
 

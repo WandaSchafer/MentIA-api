@@ -31,12 +31,16 @@ public class RotationVariantSelector implements VariantSelector {
     }
 
     @Override
-    public VariantDefinition pick(UUID userId, UUID exerciseId, int level) {
-        List<VariantDefinition> variants = catalogService.activeVariants(exerciseId);
-        if (variants.isEmpty()) {
+    public VariantDefinition pick(UUID userId, UUID exerciseId, int level, String palette) {
+        List<VariantDefinition> all = catalogService.activeVariants(exerciseId);
+        if (all.isEmpty()) {
             // Un ejercicio activo sin variantes activas es un error de contenido, no del usuario.
             throw new IllegalStateException("El ejercicio " + exerciseId + " no tiene variantes activas");
         }
+        // Si ninguna variante sirve para la paleta (falta contenido), se usan todas antes que dejar a la persona sin
+        // juego.
+        List<VariantDefinition> suitable = all.stream().filter(v -> v.suits(palette)).toList();
+        List<VariantDefinition> variants = suitable.isEmpty() ? all : suitable;
         RecentUsage usage = historyService.recentUsage(userId, properties.lookbackSessions());
         return policy.pick(variants, VariantDefinition::id, usage.variantsSessionsAgo());
     }
