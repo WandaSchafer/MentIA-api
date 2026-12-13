@@ -56,6 +56,16 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasRole(Role.ADMIN.name())
                         // Herramientas de debug.
                         .requestMatchers(HttpMethod.POST, "/api/v1/assessment/skip").hasRole(Role.ADMIN.name())
+                        // Vínculo supervisor y supervisado (E2-03). El servicio vuelve a chequear el perfil.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/supervision/invites").hasRole(Role.SUPERVISED.name())
+                        .requestMatchers(HttpMethod.GET, "/api/v1/supervision/supervisors")
+                                .hasRole(Role.SUPERVISED.name())
+                        .requestMatchers(HttpMethod.POST, "/api/v1/supervision/links").hasRole(Role.SUPERVISOR.name())
+                        .requestMatchers(HttpMethod.GET, "/api/v1/supervision/supervised")
+                                .hasRole(Role.SUPERVISOR.name())
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/supervision/links/*")
+                                .hasAnyRole(Role.SUPERVISOR.name(), Role.SUPERVISED.name())
+                        .requestMatchers("/api/v1/supervision/**").denyAll()
                         // Todo lo demás es entrenamiento: el perfil supervisor no entra (regla 6 de CLAUDE.md).
                         .anyRequest().hasAnyRole(TRAINING_ROLES))
                 .exceptionHandling(e -> e

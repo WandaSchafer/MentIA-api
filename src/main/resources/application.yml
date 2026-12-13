@@ -39,6 +39,11 @@ mentia:
       # Intentos fallidos seguidos de recuperación por username antes de bloquearla por un tiempo.
       max-attempts: 5
       lockout: 15m
+  supervision:
+    # Vigencia del código de invitación que genera el supervisado (E2-03).
+    invite-ttl: 48h
+    # Tope de supervisados con vínculo activo por supervisor (como el plan Premium de la web).
+    max-supervised: 3
   # Umbrales y pesos del motor (docs/plan-backend.md, sección 7). Se completa en BACK-10.
   progress:
     # Los "días" de actividad y de racha se cuentan en esta zona (no se guarda la ubicación del usuario).

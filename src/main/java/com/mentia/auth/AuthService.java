@@ -14,9 +14,12 @@ import com.mentia.security.Role;
 import com.mentia.security.TokenRevocationService;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -93,6 +96,13 @@ public class AuthService {
     @Transactional(readOnly = true)
     public Optional<UUID> findUserId(String username) {
         return userRepository.findByUsername(normalizeUsername(username.trim())).map(User::getId);
+    }
+
+    /** Alias de varias cuentas, para mostrar a la otra persona de un vínculo. Ids inexistentes se omiten. */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> findUsernames(Collection<UUID> ids) {
+        return userRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(User::getId, User::getUsername));
     }
 
     public void logout(AuthenticatedUser user) {

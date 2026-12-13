@@ -463,6 +463,13 @@ Decidido con Wanda (12/12/2026): el supervisado no se arma la cuenta solo, siemp
 - Base de permisos: con el vínculo activo, el supervisor puede leer el resumen de progreso, la racha y los logros del supervisado. Nada más por ahora. Ajustes del supervisor sobre el supervisado (ritmo, duración, juegos) quedan para el detalle por tipo de usuario.
 - Endpoints nuevos bajo `/api/v1/supervision`, primero en `openapi.yaml`.
 - Tests: sin vínculo no se ve nada (404, no 403, para no revelar que la cuenta existe), código vencido o usado, tope alcanzado, corte de cualquiera de los dos lados.
+- Se parte en dos PR: primero el vínculo (invitar, aceptar, listar y cortar) y después lo que el supervisor puede leer de cada supervisado.
+- Implementado así (primer PR, migración `V19__supervision.sql`):
+  - Las invitaciones van en una tabla aparte, `supervision_invites`, y `supervision_links` queda con `ACTIVE` y `REVOKED` (no hace falta `PENDING`). Un par tiene como mucho un vínculo activo (índice único parcial).
+  - El código tiene 10 caracteres en dos grupos (`7KQ2M-X9PTD`), vence a las 48 h (`mentia.supervision.invite-ttl`) y se guarda con SHA-256: es aleatorio y hay que buscarlo por valor, así que no hace falta BCrypt. Generar uno nuevo anula el anterior.
+  - Endpoints: `POST /supervision/invites` (supervisado), `POST /supervision/links` con el código (supervisor), `GET /supervision/supervised` (supervisor), `GET /supervision/supervisors` (supervisado) y `DELETE /supervision/links/{linkId}` (cualquiera de los dos). Cada lado ve el alias de la otra persona.
+  - Errores nuevos: `400 INVALID_INVITE` (siempre el mismo mensaje), `409 LINK_EXISTS`, `409 SUPERVISION_LIMIT` y `404 LINK_NOT_FOUND`.
+  - `SupervisionService.isActiveSupervisor(supervisorId, supervisedId)` es el punto que van a usar los módulos que muestren datos de un supervisado.
 
 #### E2-04 Escala de dificultad sin tope y etapas
 - Se saca el tope de `mentia.engine.level-max` (o pasa a un valor de seguridad alto y configurable). La base ya acepta niveles mayores a 10 (los `CHECK` de nivel solo piden `>= 1`), así que el tope está solo en la configuración y en las filas de `exercise_levels`.
