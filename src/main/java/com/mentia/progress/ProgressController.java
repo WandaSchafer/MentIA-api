@@ -15,6 +15,7 @@ import com.mentia.progress.dto.CategoryProgress;
 import com.mentia.progress.dto.DailyGoalRequest;
 import com.mentia.progress.dto.ProgressSummary;
 import com.mentia.progress.dto.SessionHistoryPage;
+import com.mentia.progress.dto.WeeklySummary;
 import com.mentia.security.AuthenticatedUser;
 
 import jakarta.validation.Valid;
@@ -50,6 +51,13 @@ public class ProgressController {
     public ProgressSummary.DailyGoal dailyGoal(@AuthenticationPrincipal AuthenticatedUser user,
             @Valid @RequestBody DailyGoalRequest request) {
         return progressService.setDailyGoal(user.userId(), request.goal());
+    }
+
+    /** Resumen de la semana contra la semana anterior de la misma persona (E2-15). */
+    @GetMapping("/api/v1/progress/weekly")
+    public WeeklySummary weekly(@AuthenticationPrincipal AuthenticatedUser user,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate week) {
+        return progressService.weekly(user.userId(), week);
     }
 
     @GetMapping("/api/v1/progress/categories")

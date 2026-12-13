@@ -165,6 +165,52 @@ class ProgressIntegrationTest extends IntegrationTest {
         }
     }
 
+    @Test
+    void elResumenSemanalComparaConLaSemanaAnteriorDeLaMismaPersona() throws Exception {
+        LocalDate today = LocalDate.now(AR);
+        LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        // La sesión con 0.6 pasa a la semana anterior.
+        jdbc.update("""
+                UPDATE training_sessions SET finished_at = finished_at - interval '7 days' WHERE id = (
+                    SELECT id FROM training_sessions WHERE user_id = ? AND status = 'COMPLETED'
+                    ORDER BY finished_at ASC LIMIT 1)
+                """, user.id());
+
+        JsonNode weekly = api.json(api.perform(user, get("/api/v1/progress/weekly"))
+                .andExpect(status().isOk())
+                .andExpect(matchesContract()));
+        assertThat(weekly.get("weekStart").asText()).isEqualTo(weekStart.toString());
+        assertThat(weekly.get("weekEnd").asText()).isEqualTo(weekStart.plusDays(6).toString());
+        assertThat(weekly.at("/current/sessions").asInt()).isEqualTo(1);
+        assertThat(weekly.at("/current/accuracy").asDouble()).isEqualTo(1.0);
+        assertThat(weekly.at("/current/activeDays").asInt()).isEqualTo(1);
+        assertThat(weekly.at("/current/goalDaysMet").asInt()).isEqualTo(1);
+        assertThat(weekly.at("/previous/sessions").asInt()).isEqualTo(1);
+        assertThat(weekly.at("/previous/accuracy").asDouble()).isEqualTo(0.6);
+        assertThat(weekly.at("/previous/goalDaysMet").asInt()).isEqualTo(1);
+        assertThat(weekly.get("categories")).hasSize(3);
+        for (JsonNode category : weekly.get("categories")) {
+            assertThat(category.at("/current/sessions").asInt()).isEqualTo(1);
+            assertThat(category.at("/current/level").asInt()).isPositive();
+            assertThat(category.at("/previous/accuracy").asDouble()).isEqualTo(0.6);
+        }
+
+        // La semana anterior pedida por fecha: no tiene semana previa con actividad.
+        JsonNode before = api.json(api.perform(user, get("/api/v1/progress/weekly")
+                        .param("week", today.minusWeeks(1).toString()))
+                .andExpect(status().isOk())
+                .andExpect(matchesContract()));
+        assertThat(before.get("weekStart").asText()).isEqualTo(weekStart.minusWeeks(1).toString());
+        assertThat(before.at("/current/sessions").asInt()).isEqualTo(1);
+        assertThat(before.at("/previous/sessions").asInt()).isZero();
+        assertThat(before.at("/previous/accuracy").isNull()).isTrue();
+        assertThat(before.at("/categories/0/previous/level").isNull()).isTrue();
+
+        api.perform(user, get("/api/v1/progress/weekly").param("week", today.plusDays(8).toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("week"));
+    }
+
     private void completeSession(double accuracy) throws Exception {
         JsonNode session = api.json(api.perform(user, post("/api/v1/sessions")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"durationMinutes\": 10}")).andExpect(status().isCreated()));
