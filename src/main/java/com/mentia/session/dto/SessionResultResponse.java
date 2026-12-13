@@ -32,7 +32,8 @@ public record SessionResultResponse(
 
     /**
      * {@code levelProgressBefore} y {@code levelProgressAfter}: puntos dentro del nivel (0 a 100) antes y después
-     * de la sesión. En la evaluación inicial no hay "antes".
+     * de la sesión. En la evaluación inicial no hay "antes". {@code paceBefore} y {@code paceAfter}: ritmo de juego
+     * del área antes y después de la sesión (E2-05); null en resultados guardados antes de que existiera el ritmo.
      */
     public record CategoryResult(
             String category,
@@ -42,7 +43,9 @@ public record SessionResultResponse(
             int difficultyLevelBefore,
             int difficultyLevelAfter,
             Integer levelProgressBefore,
-            Integer levelProgressAfter) {
+            Integer levelProgressAfter,
+            Double paceBefore,
+            Double paceAfter) {
     }
 
     public record Adaptation(String category, int from, int to, Direction direction) {

@@ -26,6 +26,7 @@ import com.mentia.catalog.CatalogService;
 import com.mentia.catalog.dto.CategoryRef;
 import com.mentia.engine.AdaptationProperties;
 import com.mentia.engine.EngineProperties;
+import com.mentia.engine.PaceCalibrator;
 import com.mentia.engine.PaceProperties;
 import com.mentia.performance.AssessmentProperties.Threshold;
 import com.mentia.performance.domain.PerformanceProfile;
@@ -34,6 +35,9 @@ import com.mentia.performance.dto.PerformanceProfileResponse;
 
 @ExtendWith(MockitoExtension.class)
 class PerformanceServiceTest {
+
+    private static final PaceProperties PACE = new PaceProperties(1.0, 0.5, 3.0,
+            new PaceProperties.Calibration(2, 1.0, 0.10, 0.5, 0.2, 0.8));
 
     private static final Instant BEFORE = Instant.parse("2026-11-01T10:00:00Z");
     private static final Instant NOW = Instant.parse("2026-11-03T10:00:00Z");
@@ -61,7 +65,7 @@ class PerformanceServiceTest {
                 new AssessmentProperties(2, List.of(new Threshold(0.0, 1))), ENGINE);
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         service = new PerformanceService(repository, policy, catalogService, ENGINE, ADAPTATION, clock,
-                new PaceService(paceRepository, new PaceProperties(1.0, 0.5, 3.0), clock));
+                new PaceService(paceRepository, PACE, new PaceCalibrator(PACE), clock));
     }
 
     @Test

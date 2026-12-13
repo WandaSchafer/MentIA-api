@@ -1718,6 +1718,18 @@ components:
           minimum: 0
           maximum: 100
           description: Puntos dentro del nivel despues de la sesion (en el nivel `difficultyLevelAfter`).
+        paceBefore:
+          type: number
+          nullable: true
+          description: >-
+            Ritmo de juego del area antes de la sesion (1.0 es el ritmo de referencia, mas de 1 da mas tiempo).
+            Null en resultados anteriores al ritmo.
+        paceAfter:
+          type: number
+          nullable: true
+          description: >-
+            Ritmo con el que sigue el area. En la evaluacion inicial se calibra con los tiempos de respuesta; despues
+            de cada sesion se ajusta de a poco. Null en resultados anteriores al ritmo.
 
     Adaptation:
       type: object
