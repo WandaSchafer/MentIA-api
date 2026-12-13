@@ -35,13 +35,16 @@ public class CatalogService {
     private final ExerciseRepository exerciseRepository;
     private final ExerciseVariantRepository variantRepository;
     private final ExerciseLevelRepository levelRepository;
+    private final ExerciseLevelCurveRepository curveRepository;
 
     public CatalogService(CategoryRepository categoryRepository, ExerciseRepository exerciseRepository,
-            ExerciseVariantRepository variantRepository, ExerciseLevelRepository levelRepository) {
+            ExerciseVariantRepository variantRepository, ExerciseLevelRepository levelRepository,
+            ExerciseLevelCurveRepository curveRepository) {
         this.categoryRepository = categoryRepository;
         this.exerciseRepository = exerciseRepository;
         this.variantRepository = variantRepository;
         this.levelRepository = levelRepository;
+        this.curveRepository = curveRepository;
     }
 
     public List<CategoryResponse> activeCategories() {
@@ -102,10 +105,21 @@ public class CatalogService {
                 .orElseThrow(() -> new IllegalStateException("Categoría inexistente: " + categoryId));
     }
 
+    /**
+     * Parámetros de un ejercicio en un nivel, sin tope (E2-04). Una fila de {@code exercise_levels} manda sobre la
+     * curva, así un nivel se puede ajustar a mano; si no hay fila, se calcula con la curva del ejercicio.
+     */
     public LevelDefinition level(UUID exerciseId, int level) {
-        return levelRepository.findById(new ExerciseLevel.Key(exerciseId, (short) level)).map(LevelDefinition::from)
+        if (level >= 1 && level <= Short.MAX_VALUE) {
+            var row = levelRepository.findById(new ExerciseLevel.Key(exerciseId, (short) level));
+            if (row.isPresent()) {
+                return LevelDefinition.from(row.get());
+            }
+        }
+        return curveRepository.findById(exerciseId)
+                .map(curve -> LevelCurve.from(curve.getCurve()).at(level))
                 .orElseThrow(() -> new IllegalStateException(
-                        "El ejercicio " + exerciseId + " no tiene definido el nivel " + level));
+                        "El ejercicio " + exerciseId + " no tiene definido el nivel " + level + " ni una curva"));
     }
 
     /**

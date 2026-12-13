@@ -16,7 +16,7 @@ class DifficultyEngineTest {
 
     private static final DifficultyEngine ENGINE = new DifficultyEngine(
             new AdaptationProperties(0.85, 0.60, 1.25, new AdaptationProperties.LevelProgress(50, 25, 10, 25)),
-            new EngineProperties(3, 1, 10, 0.3));
+            new EngineProperties(3, 1, 10, 0.3, 10));
 
     private static Activity activity(double accuracy) {
         return new Activity(accuracy, null);

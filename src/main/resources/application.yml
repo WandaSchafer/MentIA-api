@@ -134,10 +134,13 @@ mentia:
     # Una sesión GENERATED o IN_PROGRESS más vieja que esto se abandona al pedir una nueva.
     stale-after: 12h
   engine:
-    # Nivel de los ítems de la evaluación inicial y rango de niveles.
+    # Nivel de los ítems de la evaluación inicial y rango de niveles. Desde E2-04 los niveles no tienen tope de diseño
+    # (los parámetros salen de la curva de cada ejercicio): level-max es solo un límite de seguridad.
     initial-level: 3
     level-min: 1
-    level-max: 10
+    level-max: 999
+    # Cada cuántos niveles cambia la etapa (etapa 1 = niveles 1 a 10).
+    stage-size: 10
     # Peso de la sesión nueva en el score: score = score × (1 − α) + scoreSesión × α.
     ema-alpha: 0.3
     # Ajuste de nivel por categoría (propuesta inicial de la sección 7 del plan). Cada actividad suma o resta
