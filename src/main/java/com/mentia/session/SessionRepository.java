@@ -36,6 +36,17 @@ public interface SessionRepository extends JpaRepository<TrainingSession, UUID> 
     boolean existsCompletedWithExercise(@Param("userId") UUID userId, @Param("type") SessionType type,
             @Param("exerciseId") UUID exerciseId);
 
+    /** Juegos que la persona ya jugó en alguna sesión completada, de cualquier tipo (E2-07). */
+    @Query("""
+            select distinct i.exerciseId from SessionItem i
+            where i.session.userId = :userId
+              and i.session.status = com.mentia.session.domain.SessionStatus.COMPLETED""")
+    List<UUID> findPlayedExerciseIds(@Param("userId") UUID userId);
+
+    /** Últimas sesiones de un tipo y estado, de la más nueva a la más vieja. */
+    List<TrainingSession> findByUserIdAndTypeAndStatusOrderByFinishedAtDesc(UUID userId, SessionType type,
+            SessionStatus status, Pageable page);
+
     default Optional<TrainingSession> findLatestOpen(UUID userId, SessionType type) {
         return findByUserIdAndTypeAndStatusInOrderByCreatedAtDesc(userId, type,
                 List.of(SessionStatus.GENERATED, SessionStatus.IN_PROGRESS)).stream().findFirst();

@@ -9,7 +9,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @EnableConfigurationProperties({ EngineProperties.class, AdaptationProperties.class, RotationProperties.class,
         SelectionProperties.class, PaceProperties.class, ModifierProperties.class,
-        StageChallengeProperties.class })
+        StageChallengeProperties.class, AgentProperties.class })
 public class EngineConfig {
 
     @Bean
@@ -26,6 +26,12 @@ public class EngineConfig {
     StageChallengeRules stageChallengeRules(StageChallengeProperties properties, EngineProperties engine,
             AdaptationProperties adaptation) {
         return new StageChallengeRules(properties, engine, adaptation);
+    }
+
+    @Bean
+    ProposalValidator proposalValidator(AgentProperties agent, AdaptationProperties adaptation, PaceProperties pace,
+            EngineProperties engine) {
+        return new ProposalValidator(agent, adaptation, pace, engine);
     }
 
     @Bean

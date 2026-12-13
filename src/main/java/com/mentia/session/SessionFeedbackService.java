@@ -1,6 +1,5 @@
 package com.mentia.session;
 
-import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -18,6 +17,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
+import com.mentia.common.SafeText;
 import com.mentia.ai.AiPurpose;
 import com.mentia.ai.AiRequest;
 import com.mentia.ai.GuardedAiService;
@@ -41,13 +41,8 @@ public class SessionFeedbackService {
 
     private static final Logger log = LoggerFactory.getLogger(SessionFeedbackService.class);
 
-    /**
-     * Raíces de términos clínicos o de comparación que el texto de la IA no puede traer (reglas 2 y 5). Se comparan
-     * sin tildes y en minúscula; van como raíces para que este archivo no use los términos prohibidos.
-     */
-    static final List<String> FORBIDDEN = List.of("diagnos", "defici", "capacidad", "cognitiv", "deterior",
-            "trastorno", "paciente", "terapia", "tratamiento", "otras personas", "otros usuarios", "promedio",
-            "percentil", "ranking");
+    /** Raíces prohibidas (reglas 2 y 5); la lista vive en {@link SafeText}. */
+    static final List<String> FORBIDDEN = SafeText.FORBIDDEN;
 
     private static final Pattern DIGITS = Pattern.compile("\\d+");
 
@@ -115,9 +110,7 @@ public class SessionFeedbackService {
         if (line.isBlank() || line.length() > maxChars || line.contains("\n") || line.contains("\r")) {
             return false;
         }
-        String lower = Normalizer.normalize(line, Normalizer.Form.NFD).replaceAll("\\p{M}", "")
-                .toLowerCase(Locale.ROOT);
-        if (FORBIDDEN.stream().anyMatch(lower::contains)) {
+        if (SafeText.hasForbidden(line)) {
             return false;
         }
         Matcher numbers = DIGITS.matcher(line);

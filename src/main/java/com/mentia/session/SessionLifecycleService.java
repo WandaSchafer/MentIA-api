@@ -261,7 +261,10 @@ public class SessionLifecycleService {
                 activities.add(new DifficultyEngine.Activity(list.get(i).accuracy(), ratios.get(i)));
             }
             PerformanceSnapshot snapshot = current.get(categoryId);
-            int progress = snapshot != null ? snapshot.levelProgress() : adaptation.levelProgress().start();
+            // Si la sesión se jugó en otro nivel que el del área (propuesta del agente, E2-07), arranca de cero en
+            // ese nivel, como al subir o bajar.
+            int progress = snapshot != null && snapshot.level() == levelBefore.get(categoryId)
+                    ? snapshot.levelProgress() : adaptation.levelProgress().start();
             decisions.put(categoryId, difficultyEngine.next(levelBefore.get(categoryId), progress, activities));
         });
         return decisions;

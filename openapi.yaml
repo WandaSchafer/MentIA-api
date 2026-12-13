@@ -1964,7 +1964,11 @@ components:
       properties:
         code:
           type: string
-          enum: [FOCUS_LOWER_PERFORMANCE, LEVEL_UP, LEVEL_KEEP, LEVEL_DOWN, VARIETY_ROTATION, TRIAL, MODIFIER, STAGE_CHALLENGE]
+          enum: [FOCUS_LOWER_PERFORMANCE, LEVEL_UP, LEVEL_KEEP, LEVEL_DOWN, VARIETY_ROTATION, TRIAL, MODIFIER, STAGE_CHALLENGE, AGENT, ENGINE]
+          description: |
+            AGENT: la sesion salio de la propuesta del agente, revisada por el motor (E2-07); el mensaje es su motivo.
+            ENGINE: habia una propuesta del agente pero la sesion la armo el motor con sus reglas (modo prueba,
+            propuesta vieja o que no paso la revision). Sin ninguna de las dos, la armo el motor como siempre.
         category:
           type: string
           nullable: true
