@@ -145,6 +145,27 @@ JOIN exercises e ON e.code = 'REVERSE_COLORS';
      - ningún ejercicio activo queda en una categoría inactiva;
      - reconocimiento visual tiene estímulos suficientes para el nivel 10.
 
+## Puntaje parcial: qué tan cerca estuvo la respuesta (E2-12)
+
+`accuracy` (0 a 1) no es solo "bien o mal": mide qué tan cerca estuvo la respuesta. Lo calcula el front, que es el que genera la secuencia con el `seed`, y el back controla que cierre con las métricas del intento.
+
+**Secuencias (`REVERSE_SEQUENCE`, `AUDITORY_SEQUENCE`).** Se usa la distancia de Damerau-Levenshtein restringida (OSA): cada sustitución, omisión, inserción o transposición de dos elementos vecinos vale 1.
+
+`accuracy = max(0, 1 − distancia / largo esperado)`
+
+| Esperada | Respuesta | Errores | `accuracy` |
+|---|---|---|---|
+| 123456 | 123856 | 1 sustitución | 0,83 |
+| 123456 | 123546 | 1 transposición | 0,83 |
+| 123456 | 123567 | 1 omisión y 1 inserción | 0,67 |
+| 123456 | 231987 | 5 | 0,17 |
+
+En `metrics` van `length` (largo esperado) y `substitutions`, `omissions`, `insertions` y `transpositions`, todos enteros ≥ 0, con `distancia = substitutions + omissions + insertions + transpositions`. El back rechaza el intento (400 `VALIDATION_ERROR`) si falta alguna, si hay una clave desconocida o si `accuracy` se aleja más de `mentia.attempt.accuracy-tolerance` (0,01) de la fórmula. `correctPositions` se sigue aceptando, y un intento con solo `length` y `correctPositions` (front anterior) se acepta sin controlar.
+
+**Los demás juegos** siguen como antes: `accuracy` la define cada mecánica y `metrics` es libre. Cuando se sume la cercanía de otro juego, se documenta acá y se agrega al validador (`attempt/PartialScoreValidator`).
+
+El motor ya usa `accuracy` para subir o bajar de nivel, así que con el puntaje parcial un error chico pesa menos que uno grande. Los tipos de error quedan guardados en el intento para que el agente (E2-07) distinga "se confundió un número" de "perdió el orden".
+
 ## Una mecánica nueva sí requiere código
 
 Agregar un `type` nuevo (por ejemplo, un juego de memoria asociativa) no es solo contenido: el front tiene que saber ejecutarlo. Hace falta:
