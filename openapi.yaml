@@ -12,7 +12,7 @@ info:
     - Codigos de error usados: VALIDATION_ERROR, USERNAME_TAKEN, INVALID_CREDENTIALS, INVALID_RECOVERY,
       UNAUTHORIZED, FORBIDDEN, ASSESSMENT_REQUIRED, SESSION_NOT_FOUND, SESSION_STATE_INVALID, ITEM_NOT_IN_SESSION,
       ATTEMPT_CONFLICT, PROFILE_NOT_AVAILABLE, INVALID_INVITE, SUPERVISION_LIMIT, LINK_EXISTS, LINK_NOT_FOUND,
-      GAME_NOT_FOUND, GAME_ALREADY_UNLOCKED, TRIAL_USED.
+      GAME_NOT_FOUND, GAME_ALREADY_UNLOCKED, TRIAL_USED, GROUP_NOT_FOUND, GROUP_FULL, GROUP_LIMIT, ALREADY_IN_GROUP.
     - Los endpoints marcados "solo ADMIN" requieren ese rol; con rol USER responden 403 FORBIDDEN.
     - Perfiles (E2-02): el JWT lleva el perfil activo (`USER`, `SUPERVISED`, `SUPERVISOR` o `ADMIN`). Los endpoints
       de entrenamiento (todo salvo `/auth/**` y `/admin/**`) responden 403 FORBIDDEN con el perfil `SUPERVISOR`:
@@ -894,6 +894,147 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /groups:
+    post:
+      tags: [Gamificacion]
+      operationId: createGroup
+      summary: Crear un grupo con meta comun (E2-18)
+      description: |
+        Devuelve el codigo para invitar, que se muestra una sola vez. Solo para el perfil USER (403 con otro perfil).
+        409 GROUP_LIMIT si ya esta en `mentia.groups.max-groups-per-user` grupos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateGroupRequest'
+      responses:
+        '201':
+          description: Grupo creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupInvite'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags: [Gamificacion]
+      operationId: listMyGroups
+      summary: Mis grupos, con la meta de la semana (E2-18)
+      responses:
+        '200':
+          description: Grupos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GroupSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /groups/join:
+    post:
+      tags: [Gamificacion]
+      operationId: joinGroup
+      summary: Entrar a un grupo con su codigo (E2-18)
+      description: |
+        400 INVALID_INVITE si el codigo no existe o se reemplazo. 409 ALREADY_IN_GROUP, GROUP_FULL
+        (`mentia.groups.max-members`) o GROUP_LIMIT.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JoinGroupRequest'
+      responses:
+        '200':
+          description: El grupo al que entro
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupDetail'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /groups/{groupId}:
+    get:
+      tags: [Gamificacion]
+      operationId: getGroup
+      summary: Meta de la semana y ranking del grupo (E2-18)
+      description: |
+        El ranking del grupo siempre se ve: ordena por XP de la semana y muestra las sesiones, nunca nivel ni score.
+        404 GROUP_NOT_FOUND si no es del grupo, para no revelar que existe.
+      parameters:
+        - $ref: '#/components/parameters/GroupId'
+      responses:
+        '200':
+          description: Detalle del grupo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /groups/{groupId}/invite-code:
+    post:
+      tags: [Gamificacion]
+      operationId: newGroupInviteCode
+      summary: Codigo nuevo para invitar (E2-18)
+      description: Lo puede pedir cualquiera del grupo. El codigo anterior deja de servir.
+      parameters:
+        - $ref: '#/components/parameters/GroupId'
+      responses:
+        '200':
+          description: Codigo nuevo, se muestra una sola vez
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupInvite'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /groups/{groupId}/members/me:
+    delete:
+      tags: [Gamificacion]
+      operationId: leaveGroup
+      summary: Salir del grupo (E2-18)
+      description: Si sale quien lo creo, el grupo pasa a quien esta hace mas tiempo. Si queda vacio, se borra.
+      parameters:
+        - $ref: '#/components/parameters/GroupId'
+      responses:
+        '204':
+          description: Salio del grupo
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /rankings/league:
     get:
       tags: [Gamificacion]
@@ -1159,6 +1300,13 @@ components:
   parameters:
     SessionId:
       name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    GroupId:
+      name: groupId
       in: path
       required: true
       schema:
@@ -2345,6 +2493,102 @@ components:
           description: Primeras `mentia.leagues.global-top` posiciones
           items:
             $ref: '#/components/schemas/RankingEntry'
+
+    CreateGroupRequest:
+      type: object
+      required: [name, weeklyGoal]
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 40
+        weeklyGoal:
+          type: integer
+          minimum: 1
+          maximum: 500
+          description: Sesiones completadas entre todos en la semana
+
+    JoinGroupRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+
+    GroupInvite:
+      type: object
+      required: [groupId, code]
+      properties:
+        groupId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          description: Se muestra una sola vez
+
+    GroupWeeklyGoal:
+      type: object
+      required: [target, progress, met]
+      properties:
+        target:
+          type: integer
+        progress:
+          type: integer
+          description: Sesiones completadas por todo el grupo esta semana
+        met:
+          type: boolean
+
+    GroupSummary:
+      type: object
+      required: [id, name, members, owner, weeklyGoal]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        members:
+          type: integer
+        owner:
+          type: boolean
+        weeklyGoal:
+          $ref: '#/components/schemas/GroupWeeklyGoal'
+
+    GroupDetail:
+      type: object
+      required: [id, name, owner, weekStart, weekEnd, weeklyGoal, ranking]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner:
+          type: boolean
+        weekStart:
+          type: string
+          format: date
+        weekEnd:
+          type: string
+          format: date
+        weeklyGoal:
+          $ref: '#/components/schemas/GroupWeeklyGoal'
+        ranking:
+          type: array
+          items:
+            type: object
+            required: [position, username, xp, sessions, me]
+            properties:
+              position:
+                type: integer
+              username:
+                type: string
+              xp:
+                type: integer
+              sessions:
+                type: integer
+              me:
+                type: boolean
 
     League:
       type: object

@@ -138,6 +138,10 @@ mentia:
     group-size: 30                 # personas por grupo de liga
     promote-share: 0.2             # al cerrar la semana sube el 20% de arriba que sumó XP
     demote-share: 0.2              # y baja el 20% de abajo
+  # Grupos de amigos con meta común (E2-18).
+  groups:
+    max-members: 20
+    max-groups-per-user: 3
   # Capa de IA (IA-01). Fuera del motor: la IA nunca decide dificultad ni selecciona ejercicios.
   # Para activarla: MENTIA_AI_ENABLED=true y MENTIA_AI_API_KEY en el entorno (la key nunca va acá).
   # El proveedor se elige con MENTIA_AI_PROVIDER (openai o anthropic); la key tiene que ser de ese proveedor.
