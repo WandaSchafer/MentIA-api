@@ -6,6 +6,7 @@ import com.mentia.auth.dto.RecoveryResetRequest;
 import com.mentia.auth.dto.RegenerateRecoveryRequest;
 import com.mentia.auth.dto.RegisterRequest;
 import com.mentia.auth.dto.RegisterResponse;
+import com.mentia.auth.dto.SwitchProfileRequest;
 import com.mentia.auth.dto.TokenResponse;
 import com.mentia.security.AuthenticatedUser;
 import jakarta.validation.Valid;
@@ -49,6 +50,18 @@ public class AuthController {
     @PostMapping("/refresh")
     public TokenResponse refresh(@AuthenticationPrincipal AuthenticatedUser user) {
         return authService.refresh(user);
+    }
+
+    @PostMapping("/profiles/supervisor")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void enableSupervisorProfile(@AuthenticationPrincipal AuthenticatedUser user) {
+        authService.enableSupervisorProfile(user);
+    }
+
+    @PostMapping("/switch-profile")
+    public TokenResponse switchProfile(@AuthenticationPrincipal AuthenticatedUser user,
+            @Valid @RequestBody SwitchProfileRequest request) {
+        return authService.switchProfile(user, request.profile());
     }
 
     @PostMapping("/recovery/reset")

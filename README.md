@@ -52,14 +52,18 @@ Los tests que validan contra el contrato usan `Contract.matchesContract()`, que 
 
 La API se publica en Railway con el `Dockerfile` del repo (perfil `prod`, puerto de `PORT`) y la UI en Vercel. Pasos, variables y cómo crear la primera cuenta admin: [docs/despliegue.md](docs/despliegue.md).
 
+## Tipos de cuenta y perfiles
+
+Al registrarse se elige el tipo de cuenta: `USER` (por defecto) o `SUPERVISED`. Una cuenta `USER` (o `ADMIN`) puede sumar el perfil supervisor con `POST /api/v1/auth/profiles/supervisor` y cambiar entre entrenar y supervisar con `POST /api/v1/auth/switch-profile`, que emite un token con el perfil nuevo y revoca el anterior. Con el perfil `SUPERVISOR` no se entrena: los endpoints de entrenamiento responden 403.
+
 ## Usuarios admin (debug)
 
-Todo usuario se registra con rol `USER`. El rol `ADMIN` habilita herramientas de debug, como `POST /api/v1/assessment/skip` (saltear la evaluación inicial). Se asigna a mano en la base:
+El rol `ADMIN` habilita herramientas de debug, como `POST /api/v1/assessment/skip` (saltear la evaluación inicial). Se asigna a mano en la base:
 
 ```sql
 UPDATE users SET role = 'ADMIN' WHERE username = 'mi_usuario';
 ```
 
-El rol viaja en el JWT y se actualiza al iniciar sesión o renovar el acceso. `POST /auth/login` y `POST /auth/refresh` devuelven el `role` para que el front muestre u oculte esas herramientas; los permisos igual los controla el servidor.
+El perfil activo viaja en el JWT. Cada login arranca con el tipo de cuenta, y renovar el acceso conserva el perfil activo. `POST /auth/login` y `POST /auth/refresh` devuelven el `role` (perfil activo) y los `profiles` disponibles para que el front muestre u oculte herramientas y el selector de perfil; los permisos igual los controla el servidor.
 
 El acceso tiene 30 días de vigencia por defecto, configurable con `MENTIA_JWT_TTL`. El front conserva la sesión en el dispositivo y la renueva mientras se usa la app. `POST /api/v1/auth/refresh` requiere un token vigente y no revocado, emite uno nuevo y revoca el anterior. Un token vencido requiere ingresar nuevamente. Las suscripciones de notificaciones no dependen de la vigencia del JWT; el cierre manual de sesión las desvincula desde el front.

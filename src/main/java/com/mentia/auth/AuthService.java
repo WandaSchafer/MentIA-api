@@ -65,7 +65,7 @@ public class AuthService {
         User user;
         try {
             user = userRepository.saveAndFlush(new User(username, passwordEncoder.encode(request.password()),
-                    recoveryCode.hash(), Instant.now(clock)));
+                    recoveryCode.hash(), Instant.now(clock), request.accountTypeOrDefault().role()));
         } catch (DataIntegrityViolationException e) {
             // Dos registros simultáneos con el mismo username: gana el primero en llegar a la base.
             throw usernameTaken();
@@ -84,10 +84,9 @@ public class AuthService {
         if (user.isEmpty() || !passwordMatches) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS, INVALID_CREDENTIALS_DETAIL);
         }
-        UUID userId = user.get().getId();
-        Role role = user.get().getRole();
-        JwtService.IssuedToken token = jwtService.issue(userId, revocationService.currentVersion(userId), role);
-        return TokenResponse.bearer(token.token(), token.expiresInSeconds(), role);
+        // Cada login arranca con el perfil del tipo de cuenta; para supervisar se cambia de perfil.
+        User found = user.get();
+        return issue(found, revocationService.currentVersion(found.getId()), found.getRole());
     }
 
     /** Para herramientas de admin que eligen a una cuenta por su alias. Devuelve solo el id interno. */
@@ -106,12 +105,56 @@ public class AuthService {
         if (revocationService.isRevoked(principal)) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, "La sesión ya no está vigente.");
         }
-        User user = userRepository.findById(principal.userId()).orElseThrow(() ->
-                new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, "La sesión ya no está vigente."));
+        User user = currentUser(principal);
+        // Conserva el perfil activo si la cuenta todavía lo tiene; si no, vuelve al tipo de cuenta.
+        Role profile = user.availableProfiles().contains(principal.role()) ? principal.role() : user.getRole();
         // No elevar a la versión actual: un reset concurrente debe invalidar también este token nuevo.
-        JwtService.IssuedToken token = jwtService.issue(user.getId(), principal.tokenVersion(), user.getRole());
+        TokenResponse response = issue(user, principal.tokenVersion(), profile);
         revocationService.revoke(principal.jti(), principal.expiresAt());
-        return TokenResponse.bearer(token.token(), token.expiresInSeconds(), user.getRole());
+        return response;
+    }
+
+    /** Suma el perfil supervisor a la cuenta. Es idempotente y no cambia el perfil activo. */
+    @Transactional
+    public void enableSupervisorProfile(AuthenticatedUser principal) {
+        User user = currentUser(principal);
+        if (!user.canEnableSupervisor()) {
+            throw profileNotAvailable();
+        }
+        user.enableSupervisor();
+    }
+
+    /**
+     * Emite un token con otro perfil de la misma cuenta y revoca el actual, para que cada perfil use solo sus
+     * funciones. Pedir el perfil que ya está activo también renueva el token.
+     */
+    @Transactional
+    public TokenResponse switchProfile(AuthenticatedUser principal, Role profile) {
+        if (revocationService.isRevoked(principal)) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, "La sesión ya no está vigente.");
+        }
+        User user = currentUser(principal);
+        if (!user.availableProfiles().contains(profile)) {
+            throw profileNotAvailable();
+        }
+        TokenResponse response = issue(user, principal.tokenVersion(), profile);
+        revocationService.revoke(principal.jti(), principal.expiresAt());
+        return response;
+    }
+
+    private User currentUser(AuthenticatedUser principal) {
+        return userRepository.findById(principal.userId()).orElseThrow(() ->
+                new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, "La sesión ya no está vigente."));
+    }
+
+    private TokenResponse issue(User user, int tokenVersion, Role profile) {
+        JwtService.IssuedToken token = jwtService.issue(user.getId(), tokenVersion, profile);
+        return TokenResponse.bearer(token.token(), token.expiresInSeconds(), profile, user.availableProfiles());
+    }
+
+    private static ApiException profileNotAvailable() {
+        return new ApiException(HttpStatus.FORBIDDEN, ErrorCode.PROFILE_NOT_AVAILABLE,
+                "Tu cuenta no tiene ese perfil.");
     }
 
     private static ApiException usernameTaken() {
