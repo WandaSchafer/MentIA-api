@@ -13,11 +13,12 @@ import java.util.random.RandomGenerator;
  * <ol>
  *   <li>Un ítem por categoría, en el orden recibido, si entra en el tiempo.</li>
  *   <li>El resto por sorteo ponderado: las categorías con menor score pesan más, pero ninguna queda excluida.</li>
- *   <li>Dentro de cada categoría, el ejercicio se elige con la {@link RotationPolicy} entre los que todavía no están
- *       en la sesión: un ejercicio nunca se repite dentro de la misma sesión.</li>
+ *   <li>Dentro de cada categoría, el ejercicio se elige con la {@link RotationPolicy} entre los que menos veces están
+ *       en la sesión: un juego se repite solo cuando ya se usaron todos los de su categoría, y nunca más de
+ *       {@code max-per-exercise} veces (con otro contenido, porque cada ítem tiene su propia semilla).</li>
  * </ol>
- * Se agrega mientras quede tiempo, queden ejercicios sin usar y no se llegue a {@code max-items}: si se acaban los
- * ejercicios, la sesión dura menos que lo pedido. Nunca devuelve una sesión vacía:
+ * Se agrega mientras quede tiempo, queden ejercicios disponibles y no se llegue a {@code max-items}: si se acaban, la
+ * sesión dura menos que lo pedido. Nunca devuelve una sesión vacía:
  * si nada entra en el tiempo, lleva el ejercicio más corto.
  */
 public class SessionPlanner {
@@ -53,7 +54,7 @@ public class SessionPlanner {
             final int left = remaining;
             List<CategoryOption> fitting = categories.stream()
                     .filter(c -> c.exercises().stream()
-                            .anyMatch(e -> e.estimatedSeconds() <= left && !inSession(choices, e)))
+                            .anyMatch(e -> e.estimatedSeconds() <= left && available(choices, e)))
                     .toList();
             if (fitting.isEmpty()) {
                 break;
@@ -77,13 +78,22 @@ public class SessionPlanner {
     private ExerciseOption pickExercise(CategoryOption category, int remaining, Map<UUID, Integer> usage,
             List<Choice> choices) {
         List<ExerciseOption> fitting = category.exercises().stream()
-                .filter(e -> e.estimatedSeconds() <= remaining && !inSession(choices, e))
+                .filter(e -> e.estimatedSeconds() <= remaining && available(choices, e))
                 .toList();
-        return fitting.isEmpty() ? null : rotation.pick(fitting, ExerciseOption::exerciseId, usage);
+        if (fitting.isEmpty()) {
+            return null;
+        }
+        long fewest = fitting.stream().mapToLong(e -> timesInSession(choices, e)).min().orElseThrow();
+        List<ExerciseOption> leastUsed = fitting.stream().filter(e -> timesInSession(choices, e) == fewest).toList();
+        return rotation.pick(leastUsed, ExerciseOption::exerciseId, usage);
     }
 
-    private static boolean inSession(List<Choice> choices, ExerciseOption exercise) {
-        return choices.stream().anyMatch(c -> c.exerciseId().equals(exercise.exerciseId()));
+    private boolean available(List<Choice> choices, ExerciseOption exercise) {
+        return timesInSession(choices, exercise) < properties.maxPerExercise();
+    }
+
+    private static long timesInSession(List<Choice> choices, ExerciseOption exercise) {
+        return choices.stream().filter(c -> c.exerciseId().equals(exercise.exerciseId())).count();
     }
 
     private CategoryOption weightedCategory(List<CategoryOption> categories) {

@@ -816,6 +816,25 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /unlocks:
+    get:
+      tags: [Gamificacion]
+      operationId: listUnlocks
+      summary: Juegos desbloqueados y por desbloquear en cada área (E2-06)
+      description: |
+        Cada área arranca con un juego y suma otros al llegar al nivel que indica `unlockLevel`. Un juego desbloqueado
+        no se pierde aunque baje el nivel. Las sesiones de entrenamiento solo usan juegos desbloqueados; la evaluación
+        inicial sigue usando los mismos juegos para todos.
+      responses:
+        '200':
+          description: Juegos por área
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Unlocks'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /notifications/push-config:
     get:
       tags: [Notificaciones]
@@ -1730,6 +1749,53 @@ components:
           description: >-
             Ritmo con el que sigue el area. En la evaluacion inicial se calibra con los tiempos de respuesta; despues
             de cada sesion se ajusta de a poco. Null en resultados anteriores al ritmo.
+
+    Unlocks:
+      type: object
+      required: [categories]
+      properties:
+        categories:
+          type: array
+          items:
+            type: object
+            required: [category, level, games]
+            properties:
+              category:
+                type: string
+              level:
+                type: integer
+                minimum: 1
+                description: Nivel actual del área, el que se compara con `unlockLevel`.
+              games:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UnlockGame'
+
+    UnlockGame:
+      type: object
+      required: [exerciseCode, name, unlocked]
+      properties:
+        exerciseCode:
+          type: string
+        name:
+          type: string
+        unlocked:
+          type: boolean
+        unlockLevel:
+          type: integer
+          nullable: true
+          description: Nivel del área en el que se desbloquea. Null si el juego está abierto para todos.
+        source:
+          type: string
+          nullable: true
+          enum: [START, LEVEL, CHOICE, MANUAL, HISTORY]
+          description: >-
+            Por qué lo tiene desbloqueado: juego de arranque, llegó al nivel, lo eligió, lo habilitó el supervisor o ya
+            lo había jugado antes de los desbloqueos. Null si no lo tiene desbloqueado.
+        unlockedAt:
+          type: string
+          format: date-time
+          nullable: true
 
     Adaptation:
       type: object

@@ -6,9 +6,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,7 +42,7 @@ import com.mentia.session.dto.SessionResponse;
 /**
  * Generación de sesiones de entrenamiento (BACK-09): llena el tiempo pedido con ejercicios de las categorías
  * del MVP (o de una sola, si se pide), priorizando las de menor desempeño, al nivel actual del usuario en cada una y con rotación de
- * ejercicios y variantes.
+ * ejercicios y variantes. Solo usa juegos desbloqueados (E2-06) y aplica el ritmo de cada área (E2-05).
  */
 @Service
 public class SessionGenerationService {
@@ -57,11 +59,14 @@ public class SessionGenerationService {
     private final RotationProperties rotation;
     private final RandomGenerator random;
     private final PaceService paceService;
+    private final ObjectProvider<PlayableExercisesQuery> playableQuery;
 
     public SessionGenerationService(SessionService sessionService, SessionRepository repository,
             SessionHistoryService historyService, PerformanceService performanceService, ProfileService profileService,
             CatalogService catalogService, VariantSelector variantSelector, SessionPlanner planner,
-            EngineProperties engine, RotationProperties rotation, RandomGenerator random, PaceService paceService) {
+            EngineProperties engine, RotationProperties rotation, RandomGenerator random, PaceService paceService,
+            ObjectProvider<PlayableExercisesQuery> playableQuery) {
+        this.playableQuery = playableQuery;
         this.paceService = paceService;
         this.sessionService = sessionService;
         this.repository = repository;
@@ -104,6 +109,8 @@ public class SessionGenerationService {
         int minutes = durationMinutes != null ? durationMinutes : profileService.sessionMinutes(userId);
         Map<UUID, PerformanceSnapshot> performance = performanceService.current(userId);
         Map<UUID, Double> pace = paceService.multipliers(userId);
+        PlayableExercisesQuery playableSource = playableQuery.getIfAvailable();
+        Set<UUID> playable = playableSource != null ? playableSource.playableExercises(userId) : null;
         Map<UUID, Integer> levelByCategory = new HashMap<>();
         Map<UUID, LevelDefinition> levelByExercise = new HashMap<>();
         Map<UUID, String> codeByCategory = new HashMap<>();
@@ -119,6 +126,10 @@ public class SessionGenerationService {
             codeByCategory.put(ref.id(), ref.code());
             List<ExerciseOption> exercises = new ArrayList<>();
             for (ExerciseDefinition exercise : catalogService.activeExercises(ref.code())) {
+                // Solo juegos desbloqueados (E2-06).
+                if (playable != null && !playable.contains(exercise.id())) {
+                    continue;
+                }
                 // El ritmo escala los tiempos del nivel sin cambiar su dificultad (E2-05).
                 LevelDefinition definition = PaceScaler.apply(catalogService.level(exercise.id(), level),
                         paceService.multiplier(pace, ref.id()));

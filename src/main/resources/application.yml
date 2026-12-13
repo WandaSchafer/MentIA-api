@@ -189,6 +189,9 @@ mentia:
       weak-category-boost: 1.0
       # Tope de ítems por sesión, aunque sobre tiempo.
       max-items: 12
+      # Veces que puede aparecer un mismo juego en una sesión. Solo se repite si ya se usaron todos los juegos
+      # desbloqueados de su área (E2-06), y cada repetición trae otro contenido.
+      max-per-exercise: 3
     rotation:
       # Cuántas sesiones hacia atrás se miran para penalizar lo usado recientemente.
       lookback-sessions: 5
