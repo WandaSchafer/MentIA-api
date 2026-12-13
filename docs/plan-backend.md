@@ -407,7 +407,7 @@ Cómo se trabaja: un ticket por vez, en PR chicos contra `dev`, y nada se mergea
 | Tema | MVP | Etapa 2 |
 |---|---|---|
 | IA y dificultad | La IA nunca decide dificultad, nivel ni ejercicios | El agente propone la próxima sesión y el motor la valida; si falla, el motor la arma solo (regla 3) |
-| Comparaciones | Sin rankings ni comparaciones | Ranking semanal solo para usuarios comunes, por constancia y XP de la semana, nunca por nivel ni score. El supervisado nunca se compara (regla 5) |
+| Comparaciones | Sin rankings ni comparaciones | Ranking semanal opcional, solo para usuarios comunes, por constancia y XP de la semana, nunca por nivel ni score. El supervisado nunca se compara (regla 5) |
 | Roles | `USER` y `ADMIN` | `ADMIN`, `USER`, `SUPERVISOR` y `SUPERVISED`. El supervisor es un perfil que activa una cuenta común, con cambio de perfil. El supervisado invita a su supervisor con un código (regla 6) |
 | Niveles | 1 a 10 por área, en una tabla de 10 filas por juego | Sin tope, agrupados en etapas de 10 niveles con nombre; los parámetros se calculan a partir de la dificultad |
 | Velocidad | Un solo nivel mezcla dificultad y tiempo | Ritmo aparte: un multiplicador de tiempo por persona y área, que no cambia el nivel |
@@ -425,14 +425,22 @@ Se mantienen sin cambios la seudonimización (regla 1), el lenguaje no clínico 
 | E2-04 | Escala de dificultad sin tope y etapas | E2-01 |
 | E2-05 | Perfil de ritmo | E2-04 |
 | E2-06 | Desbloqueo de juegos por nivel | E2-04 |
+| E2-13 | Accesibilidad de colores | E2-06 |
 | E2-12 | Puntaje parcial según qué tan cerca estuvo la respuesta | E2-01 |
+| E2-08 | Meta diaria a elección, comodín y reparación de racha | E2-01 |
+| E2-14 | Recordatorio a la hora en que cada persona suele jugar | E2-08 |
+| E2-15 | Resumen de la semana contra la semana anterior | E2-01 |
+| E2-16 | Logros por escalones | E2-08 |
+| E2-17 | Feedback de una línea al terminar la sesión | E2-12 |
 | E2-07 | Agente que propone sesiones, validado por el motor | E2-04, E2-05, E2-06, E2-12 |
-| E2-08 | Meta diaria a elección y comodín de racha | E2-01 |
-| E2-09 | Misiones semanales | E2-07 |
-| E2-10 | Ranking semanal por ligas y grupos | E2-02, E2-08 |
+| E2-09 | Misiones semanales, primero con reglas | E2-08 |
+| E2-10 | Ranking semanal por ligas, opcional | E2-02, E2-08 |
+| E2-18 | Grupos con meta común | E2-10 |
 | E2-11 | Modificadores y formatos de nivel (espejo, contrarreloj, desafío de etapa) | E2-04 |
 
-Orden propuesto: E2-01 → E2-02 → E2-03 → E2-04 → E2-05 → E2-06 → E2-12 → E2-07, y después E2-08 a E2-11 según lo que priorice Wanda. E2-04 no depende de los roles, así que se puede adelantar si conviene. Los juegos nuevos entran como filas de catálogo (regla 4) cuando el front tenga su componente.
+Orden propuesto, de arriba hacia abajo en la tabla: E2-01 → E2-02 → E2-03 → E2-04 → E2-05 → E2-06 → E2-13 → E2-12 → E2-08 → E2-14 → E2-15 → E2-16 → E2-17 → E2-07 → E2-09 → E2-10 → E2-18 → E2-11. La meta diaria, la racha y los recordatorios van antes del agente porque son lo que más hace volver a la gente en apps de este tipo (Duolingo, Elevate, Peak) y no dependen de la IA. E2-04 no depende de los roles, así que se puede adelantar si conviene.
+
+**Fuera de alcance por ahora** (decidido con Wanda, 13/12/2026): puntajes comparados con otras personas, como percentiles; moneda virtual, tienda, cofres y accesorios de la mascota. La mascota se queda con las reacciones que ya tiene. Los juegos nuevos entran como filas de catálogo (regla 4) cuando el front tenga su componente.
 
 ### 11.3 Detalle por ticket
 
@@ -475,7 +483,16 @@ Decidido con Wanda (12/12/2026): el supervisado no se arma la cuenta solo, siemp
 - La generación de sesión solo elige entre juegos desbloqueados. Un juego recién desbloqueado se marca como nuevo y tiene más peso en las sesiones siguientes.
 - Usuarios existentes: al migrar se les desbloquean los juegos que ya jugaron, para no quitarles nada.
 - El supervisado desbloquea por sesiones completadas y no por desempeño, y el supervisor puede desbloquear a mano (`MANUAL`). Eso se implementa con el detalle por tipo de usuario; la tabla ya lo contempla.
-- Endpoints para ver los desbloqueos y elegir entre 2, primero en `openapi.yaml`.
+- **Probar una vez.** Cada juego bloqueado se puede jugar una vez antes de desbloquearlo, para dar ganas de llegar a él. Esa partida no mueve el nivel ni suma al desbloqueo. Se registra en `user_unlocks` con `source = TRIAL` o en una tabla aparte, a definir al implementarlo.
+- Endpoints para ver los desbloqueos, elegir entre 2 y pedir la prueba, primero en `openapi.yaml`.
+
+#### E2-13 Accesibilidad de colores
+Pedido de Wanda (13/12/2026): quien no distingue bien algunos colores tiene que poder jugar en igualdad de condiciones.
+- En el perfil de entrenamiento, una preferencia de colores: `colorPalette` (`DEFAULT`, `RED_GREEN_SAFE`, `BLUE_YELLOW_SAFE` o `HIGH_CONTRAST`) y `hideColorGames` (sí o no). Se guarda como una preferencia de juego, sin ningún dato de salud ni la palabra "daltonismo" en el modelo (regla 1).
+- Cada ejercicio y cada variante indican si dependen del color (`color_dependent`) y, si es así, para qué paletas sirven. Es solo de datos (regla 4).
+- Con `hideColorGames`, la sesión, los desbloqueos y la evaluación inicial no incluyen juegos que dependen del color, y se reemplazan por otro del área para que nadie quede trabado.
+- Con una paleta elegida, se usan solo las variantes aptas para esa paleta. Hay que sembrar variantes con colores que se distingan bien en cada paleta (por ejemplo, para Color y palabra).
+- El ranking no se ve afectado, porque mide constancia y XP y no qué juegos se jugaron.
 
 #### E2-12 Puntaje parcial según qué tan cerca estuvo la respuesta
 Pedido de Wanda (12/12/2026): el ajuste de nivel no tiene que mirar solo si la respuesta fue correcta o incorrecta, sino qué tan cerca estuvo. Con la secuencia `123456`, contestar `123856` (un solo elemento cambiado) está mucho más cerca que `231987`, y `123567` (se saltó un elemento) también está cerca, aunque casi todas las posiciones queden corridas.
@@ -493,12 +510,21 @@ Pedido de Wanda (12/12/2026): el ajuste de nivel no tiene que mirar solo si la r
 - Nuevo propósito en `ai_usage` (por ejemplo `SESSION_PROPOSAL`). Usa los límites y el circuit breaker de IA-01. Con la IA apagada, todo funciona igual que en el MVP.
 - Tests: propuesta válida usada, propuesta inválida descartada, IA apagada, IA caída o lenta, tope de gasto alcanzado.
 
-#### E2-08 a E2-11
-Se detallan antes de empezar cada uno, según el paneo: meta diaria a elección (suave, normal o intenso) y comodín de racha (E2-08); tres misiones cortas por semana elegidas por el agente (E2-09); ranking semanal por ligas de unas 30 personas y grupos con meta común, solo para usuarios comunes (E2-10); modificadores y formatos de nivel (E2-11).
+#### E2-08 y E2-09, E2-10, E2-11 y E2-14 a E2-18
+Se detallan antes de empezar cada uno, a partir del paneo y de la comparación con apps parecidas (13/12/2026):
+- **E2-08 Meta diaria y racha.** La persona elige la meta (suave, normal o intenso) y la racha cuenta si la cumple. Comodín de racha: se gana con 7 días seguidos, salva un día sin entrenar y se guardan hasta 2. Reparar la racha: si se cortó, se puede recuperar dentro de las 24 h siguientes entrenando el doble de la meta. Valores en `mentia.progress.*`.
+- **E2-14 Recordatorio a tu hora.** El aviso de racha (NOTIF-01) sale a la hora en que la persona suele entrenar, calculada con sus eventos de las últimas semanas. Sin historial, se usa la hora fija de hoy.
+- **E2-15 Resumen semanal.** Compara la semana de la persona con su semana anterior (sesiones, minutos, precisión y nivel por área). Nunca con otras personas (regla 5).
+- **E2-16 Logros por escalones.** Bronce, plata y oro para racha, sesiones perfectas, juegos desbloqueados y metas cumplidas. Todo como filas en `achievements`, con un tipo de condición nuevo solo si hace falta.
+- **E2-17 Feedback al terminar la sesión.** Una línea en lenguaje natural sobre la sesión, comparada solo con la propia persona (por ejemplo, "hoy respondiste más rápido en atención"). Usa la capa de IA de IA-01 con textos fijos de respaldo. No decide nada del entrenamiento.
+- **E2-09 Misiones semanales.** Tres misiones cortas por semana, como "jugá 2 juegos de atención sin errores". Primero salen de un catálogo con reglas, como filas de datos. Más adelante el agente puede elegirlas, con validación del motor.
+- **E2-10 Ranking semanal por ligas.** Ligas de unas 30 personas que suben o bajan cada semana, por constancia y XP de la semana. Es **opcional**: la persona puede no participar u ocultarlo cuando quiera. Solo para usuarios comunes.
+- **E2-18 Grupos con meta común.** Grupos de amigos con una meta colectiva ("entre todos, 50 sesiones esta semana") y su propio ranking dentro del grupo, también opcional.
+- **E2-11 Modificadores y formatos de nivel.**
 
 ### 11.4 Configuración nueva
 
-Todo valor nuevo va en `application.yml` con un default razonable y se documenta en el ticket que lo agrega. Bloques previstos: `mentia.supervision.*` (E2-03), `mentia.pace.*` (E2-05), `mentia.unlocks.*` si hace falta algo que no sea dato (E2-06) y `mentia.engine.agent.*` (E2-07).
+Todo valor nuevo va en `application.yml` con un default razonable y se documenta en el ticket que lo agrega. Bloques previstos: `mentia.supervision.*` (E2-03), `mentia.pace.*` (E2-05), `mentia.unlocks.*` si hace falta algo que no sea dato (E2-06), `mentia.engine.agent.*` (E2-07), `mentia.progress.*` para metas, comodines y reparación de racha (E2-08) y `mentia.leagues.*` (E2-10).
 
 ### 11.5 Preguntas abiertas
 
