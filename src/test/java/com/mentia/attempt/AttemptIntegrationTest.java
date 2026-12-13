@@ -147,12 +147,41 @@ class AttemptIntegrationTest extends IntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void enUnaSecuenciaLaPrecisionTieneQueCerrarConLosErrores() throws Exception {
+        TrainingSession session = startedSession(user);
+        UUID item = session.getItems().stream()
+                .filter(i -> catalog.exercise(i.getExerciseId()).code().equals("REVERSE_SEQUENCE"))
+                .findFirst().orElseThrow().getId();
+
+        // Una sustitución en 6 da 0,83: 0,5 no cierra.
+        mockMvc.perform(post("/api/v1/sessions/{id}/attempts", session.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"clientAttemptId": "%s", "sessionItemId": "%s", "isCorrect": false, "accuracy": 0.5,
+                                 "responseTimeMs": 1200, "metrics": {"length": 6, "substitutions": 1, "omissions": 0,
+                                 "insertions": 0, "transpositions": 0}}""".formatted(UUID.randomUUID(), item)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(matchesContract());
+
+        mockMvc.perform(post("/api/v1/sessions/{id}/attempts", session.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"clientAttemptId": "%s", "sessionItemId": "%s", "isCorrect": false, "accuracy": 0.83,
+                                 "responseTimeMs": 1200, "metrics": {"length": 6, "substitutions": 1, "omissions": 0,
+                                 "insertions": 0, "transpositions": 0}}""".formatted(UUID.randomUUID(), item)))
+                .andExpect(status().isCreated());
+    }
+
     private ResultActions record(UUID sessionId, UUID clientId, UUID itemId, String bearer) throws Exception {
         return mockMvc.perform(post("/api/v1/sessions/{id}/attempts", sessionId)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         {"clientAttemptId": "%s", "sessionItemId": "%s", "response": {"answer": "ABC"},
-                         "isCorrect": true, "accuracy": 0.75, "responseTimeMs": 1200, "metrics": {"omissions": 0}}"""
+                         "isCorrect": true, "accuracy": 0.75, "responseTimeMs": 1200,
+                         "metrics": {"length": 4, "substitutions": 1, "omissions": 0, "insertions": 0,
+                                     "transpositions": 0}}"""
                         .formatted(clientId, itemId)));
     }
 

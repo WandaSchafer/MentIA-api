@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -26,6 +27,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.mentia.attempt.domain.Attempt;
 import com.mentia.attempt.dto.AttemptRequest;
+import com.mentia.catalog.CatalogService;
+import com.mentia.catalog.domain.ExerciseType;
+import com.mentia.catalog.domain.Modality;
+import com.mentia.catalog.dto.ExerciseDefinition;
 import com.mentia.common.error.ApiException;
 import com.mentia.common.error.ErrorCode;
 import com.mentia.session.SessionService;
@@ -47,11 +52,18 @@ class AttemptServiceTest {
     @Mock
     SessionService sessionService;
 
+    @Mock
+    CatalogService catalogService;
+
     AttemptService service;
 
     @BeforeEach
     void setUp() {
-        service = new AttemptService(repository, sessionService, Clock.fixed(NOW, ZoneOffset.UTC));
+        lenient().when(catalogService.exercise(any())).thenReturn(new ExerciseDefinition(TARGET.exerciseId(),
+                "STROOP", "Color y palabra", ExerciseType.STROOP, TARGET.categoryId(), "ATENCION", Modality.VISUAL,
+                "", true));
+        service = new AttemptService(repository, sessionService, Clock.fixed(NOW, ZoneOffset.UTC), catalogService,
+                new PartialScoreValidator(0.01));
     }
 
     @Test

@@ -67,6 +67,10 @@ mentia:
       # Solo se acortan los tiempos si la precisión del área en la sesión llega a este valor.
       speed-up-min-accuracy: 0.8
   # Umbrales y pesos del motor (docs/plan-backend.md, sección 7). Se completa en BACK-10.
+  attempt:
+    # Puntaje parcial (E2-12): diferencia permitida, por redondeo, entre la precisión que manda el front y la que
+    # dan sus métricas de error.
+    accuracy-tolerance: 0.01
   progress:
     # Los "días" de actividad y de racha se cuentan en esta zona (no se guarda la ubicación del usuario).
     time-zone: America/Argentina/Buenos_Aires

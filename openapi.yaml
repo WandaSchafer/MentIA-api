@@ -1688,7 +1688,13 @@ components:
         metrics:
           type: object
           additionalProperties: true
-          description: Datos propios de la mecanica (omisiones, falsos reconocimientos, longitud maxima, etc.).
+          description: |
+            Datos propios de la mecanica (omisiones, falsos reconocimientos, longitud maxima, etc.).
+            Secuencias (`REVERSE_SEQUENCE`, `AUDITORY_SEQUENCE`, E2-12): `length`, `substitutions`, `omissions`,
+            `insertions` y `transpositions` (enteros >= 0, distancia Damerau-Levenshtein OSA) y, opcional,
+            `correctPositions`. `accuracy` tiene que ser `max(0, 1 - distancia / length)` con una tolerancia de 0,01;
+            si no, 400 `VALIDATION_ERROR`. Un intento con solo `length` y `correctPositions` (front anterior) se acepta.
+            Ver docs/contenido.md.
 
     AttemptResponse:
       type: object

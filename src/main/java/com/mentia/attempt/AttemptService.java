@@ -15,6 +15,7 @@ import com.mentia.attempt.domain.Attempt;
 import com.mentia.attempt.dto.AttemptOutcome;
 import com.mentia.attempt.dto.AttemptRequest;
 import com.mentia.attempt.dto.AttemptResponse;
+import com.mentia.catalog.CatalogService;
 import com.mentia.common.error.ApiException;
 import com.mentia.common.error.ErrorCode;
 import com.mentia.session.SessionService;
@@ -33,11 +34,16 @@ public class AttemptService {
     private final AttemptRepository repository;
     private final SessionService sessionService;
     private final Clock clock;
+    private final CatalogService catalogService;
+    private final PartialScoreValidator partialScore;
 
-    public AttemptService(AttemptRepository repository, SessionService sessionService, Clock clock) {
+    public AttemptService(AttemptRepository repository, SessionService sessionService, Clock clock,
+            CatalogService catalogService, PartialScoreValidator partialScore) {
         this.repository = repository;
         this.sessionService = sessionService;
         this.clock = clock;
+        this.catalogService = catalogService;
+        this.partialScore = partialScore;
     }
 
     public Recorded record(UUID userId, UUID sessionId, AttemptRequest request) {
@@ -53,6 +59,9 @@ public class AttemptService {
         if (repository.existsBySessionItemId(target.sessionItemId())) {
             throw conflict("Ese ejercicio ya tiene un resultado registrado.");
         }
+        // Puntaje parcial (E2-12): la precisión tiene que cerrar con los errores informados.
+        partialScore.validate(catalogService.exercise(target.exerciseId()).type(), request.accuracy(),
+                request.metrics());
 
         Attempt attempt = Attempt.record(userId, request.clientAttemptId(), target, request.response(),
                 request.isCorrect(), request.accuracy(), request.responseTimeMs(), request.metrics(),
