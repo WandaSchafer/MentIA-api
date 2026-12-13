@@ -22,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.mentia.auth.AuthService;
 import com.mentia.catalog.CatalogService;
 import com.mentia.catalog.StageService;
 import com.mentia.catalog.dto.CategoryRef;
@@ -30,6 +31,8 @@ import com.mentia.engine.AdaptationProperties;
 import com.mentia.engine.EngineProperties;
 import com.mentia.engine.PaceCalibrator;
 import com.mentia.engine.PaceProperties;
+import com.mentia.engine.StageChallengeProperties;
+import com.mentia.engine.StageChallengeRules;
 import com.mentia.performance.AssessmentProperties.Threshold;
 import com.mentia.performance.domain.PerformanceProfile;
 import com.mentia.performance.dto.CategoryOutcome;
@@ -62,6 +65,12 @@ class PerformanceServiceTest {
     @Mock
     StageService stageService;
 
+    @Mock
+    StageBadgeStore badgeStore;
+
+    @Mock
+    AuthService authService;
+
     PerformanceService service;
 
     @BeforeEach
@@ -70,7 +79,9 @@ class PerformanceServiceTest {
                 new AssessmentProperties(2, List.of(new Threshold(0.0, 1))), ENGINE);
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         service = new PerformanceService(repository, policy, catalogService, ENGINE, ADAPTATION, clock,
-                new PaceService(paceRepository, PACE, new PaceCalibrator(PACE), clock), stageService);
+                new PaceService(paceRepository, PACE, new PaceCalibrator(PACE), clock), stageService,
+                badgeStore, new StageChallengeRules(new StageChallengeProperties(true, 0.8, 75), ENGINE, ADAPTATION),
+                authService);
     }
 
     @Test
@@ -129,11 +140,12 @@ class PerformanceServiceTest {
                 new CategoryRef(ATTENTION, "ATENCION"), new CategoryRef(VISUAL, "MEMORIA_VISUAL"),
                 new CategoryRef(UUID.randomUUID(), "MEMORIA_TRABAJO")));
         given(stageService.resolver()).willReturn(level -> new StageResponse(1, "Orilla", "orilla", 1, 10));
+        given(badgeStore.byCategory(USER)).willReturn(Map.of(VISUAL, List.of(1)));
 
         PerformanceProfileResponse response = service.profile(USER);
 
         assertThat(response.categories()).containsExactly(
-                new PerformanceProfileResponse.Entry("ATENCION", 55.0, 3, 1, "Orilla", "orilla", 20, 1.0, BEFORE),
-                new PerformanceProfileResponse.Entry("MEMORIA_VISUAL", 72.3, 4, 1, "Orilla", "orilla", 80, 1.0, BEFORE));
+                new PerformanceProfileResponse.Entry("ATENCION", 55.0, 3, 1, "Orilla", "orilla", 20, 1.0, BEFORE, false, List.of()),
+                new PerformanceProfileResponse.Entry("MEMORIA_VISUAL", 72.3, 4, 1, "Orilla", "orilla", 80, 1.0, BEFORE, false, List.of(1)));
     }
 }

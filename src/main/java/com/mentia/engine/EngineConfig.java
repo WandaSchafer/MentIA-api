@@ -8,7 +8,8 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @EnableConfigurationProperties({ EngineProperties.class, AdaptationProperties.class, RotationProperties.class,
-        SelectionProperties.class, PaceProperties.class, ModifierProperties.class })
+        SelectionProperties.class, PaceProperties.class, ModifierProperties.class,
+        StageChallengeProperties.class })
 public class EngineConfig {
 
     @Bean
@@ -19,6 +20,12 @@ public class EngineConfig {
     @Bean
     DifficultyEngine difficultyEngine(AdaptationProperties adaptation, EngineProperties engine) {
         return new DifficultyEngine(adaptation, engine);
+    }
+
+    @Bean
+    StageChallengeRules stageChallengeRules(StageChallengeProperties properties, EngineProperties engine,
+            AdaptationProperties adaptation) {
+        return new StageChallengeRules(properties, engine, adaptation);
     }
 
     @Bean

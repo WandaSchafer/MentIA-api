@@ -177,6 +177,10 @@ Un modificador cambia cómo se juega una ronda sin tocar los parámetros de difi
 
 Odd one out, Stroop y N-back no llevan contrarreloj porque ya tienen tiempo propio desde el nivel 1. Sumar un modificador nuevo es una fila más su componente en el front; si el front no lo conoce, conviene dejarlo con `active = false`.
 
+### Desafío de etapa
+
+El último nivel de cada etapa (10, 20, 30...) no se pasa sumando puntos: el progreso queda en 100 y la próxima sesión trae el desafío. Todos los ítems de esa área en la sesión vienen un nivel más arriba (el primero de la etapa siguiente) y con `stageChallenge: {"stage": n}` en `params`, donde `n` es la etapa que se intenta cerrar. Si la precisión promedio llega a 0.80, el área cambia de etapa y gana la insignia de la etapa `n`; si no, sigue en el mismo nivel y lo reintenta cuando el progreso vuelva a 100. Una sesión con desafío no lleva otro modificador, y el supervisado no tiene desafíos.
+
 ## Una mecánica nueva sí requiere código
 
 Agregar un `type` nuevo (por ejemplo, un juego de memoria asociativa) no es solo contenido: el front tiene que saber ejecutarlo. Hace falta:
