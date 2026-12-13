@@ -27,6 +27,7 @@ import com.mentia.gamification.domain.UnlockSource;
 import com.mentia.gamification.domain.UserUnlock;
 import com.mentia.gamification.dto.UnlocksResponse;
 import com.mentia.performance.PerformanceService;
+import com.mentia.profile.ProfileService;
 import com.mentia.session.PlayableExercisesQuery;
 import com.mentia.session.TrialSessionService;
 
@@ -45,10 +46,12 @@ public class UnlockService implements PlayableExercisesQuery {
     private final EngineProperties engine;
     private final Clock clock;
     private final TrialSessionService trialSessions;
+    private final ProfileService profileService;
 
     public UnlockService(UnlockRuleRepository rules, UserUnlockRepository unlocks,
             PerformanceService performanceService, CatalogService catalogService, EngineProperties engine,
-            Clock clock, TrialSessionService trialSessions) {
+            Clock clock, TrialSessionService trialSessions, ProfileService profileService) {
+        this.profileService = profileService;
         this.trialSessions = trialSessions;
         this.rules = rules;
         this.unlocks = unlocks;
@@ -81,10 +84,14 @@ public class UnlockService implements PlayableExercisesQuery {
         Map<UUID, UnlockRule> byExercise = rulesByExercise();
         Map<UUID, Integer> levels = levels(userId);
         Map<UUID, UserUnlock> unlocked = sync(userId, byExercise, levels);
+        boolean hideColorGames = profileService.colorPreferences(userId).hideColorGames();
         List<UnlocksResponse.Area> areas = new ArrayList<>();
         for (CategoryRef category : catalogService.activeMvpCategories()) {
             List<UnlocksResponse.Game> games = new ArrayList<>();
             for (ExerciseDefinition exercise : catalogService.activeExercises(category.code())) {
+                if (hideColorGames && exercise.colorDependent()) {
+                    continue; // E2-13: no se muestra, ni bloqueado.
+                }
                 UnlockRule rule = byExercise.get(exercise.id());
                 UserUnlock unlock = unlocked.get(exercise.id());
                 boolean isUnlocked = rule == null || unlock != null;
@@ -108,6 +115,7 @@ public class UnlockService implements PlayableExercisesQuery {
         ExerciseDefinition exercise = catalogService.activeMvpCategories().stream()
                 .flatMap(c -> catalogService.activeExercises(c.code()).stream())
                 .filter(e -> e.code().equals(exerciseCode))
+                .filter(e -> !(e.colorDependent() && profileService.colorPreferences(userId).hideColorGames()))
                 .findFirst()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.GAME_NOT_FOUND,
                         "No encontramos ese juego."));

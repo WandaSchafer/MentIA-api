@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import com.mentia.profile.domain.AgeRange;
+import com.mentia.profile.domain.ColorPalette;
 import com.mentia.profile.domain.EducationLevel;
 
 import jakarta.validation.constraints.Max;
@@ -34,6 +35,10 @@ public final class ProfileUpdateRequest {
     private List<@NotBlank(message = "El objetivo no puede estar vacío") String> goals;
 
     private Boolean onboardingCompleted;
+
+    private ColorPalette colorPalette;
+
+    private Boolean hideColorGames;
 
     public ProfileUpdateRequest() {
     }
@@ -71,6 +76,22 @@ public final class ProfileUpdateRequest {
         return onboardingCompleted;
     }
 
+    public ColorPalette colorPalette() {
+        return colorPalette;
+    }
+
+    public Boolean hideColorGames() {
+        return hideColorGames;
+    }
+
+    public void setColorPalette(ColorPalette colorPalette) {
+        this.colorPalette = colorPalette;
+    }
+
+    public void setHideColorGames(Boolean hideColorGames) {
+        this.hideColorGames = hideColorGames;
+    }
+
     public void setAgeRange(AgeRange ageRange) {
         this.ageRange = ageRange;
     }
@@ -99,18 +120,22 @@ public final class ProfileUpdateRequest {
                 && Objects.equals(educationLevel(), other.educationLevel())
                 && Objects.equals(sessionMinutes, other.sessionMinutes)
                 && Objects.equals(goals, other.goals)
-                && Objects.equals(onboardingCompleted, other.onboardingCompleted);
+                && Objects.equals(onboardingCompleted, other.onboardingCompleted)
+                && Objects.equals(colorPalette, other.colorPalette)
+                && Objects.equals(hideColorGames, other.hideColorGames);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(ageRange, educationLevel(), sessionMinutes, goals, onboardingCompleted);
+        return Objects.hash(ageRange, educationLevel(), sessionMinutes, goals, onboardingCompleted, colorPalette,
+                hideColorGames);
     }
 
     @Override
     public String toString() {
         return "ProfileUpdateRequest[ageRange=" + ageRange + ", educationLevel=" + educationLevel()
                 + ", sessionMinutes=" + sessionMinutes + ", goals=" + goals
-                + ", onboardingCompleted=" + onboardingCompleted + "]";
+                + ", onboardingCompleted=" + onboardingCompleted + ", colorPalette=" + colorPalette
+                + ", hideColorGames=" + hideColorGames + "]";
     }
 }

@@ -14,6 +14,7 @@ import com.mentia.catalog.dto.ExerciseDefinition;
 import com.mentia.catalog.dto.LevelDefinition;
 import com.mentia.engine.PaceScaler;
 import com.mentia.performance.PaceService;
+import com.mentia.profile.ProfileService;
 import com.mentia.session.domain.PlannedItem;
 import com.mentia.session.domain.SessionType;
 import com.mentia.session.dto.SessionResponse;
@@ -32,10 +33,12 @@ public class TrialSessionService {
     private final VariantSelector variantSelector;
     private final PaceService paceService;
     private final RandomGenerator random;
+    private final ProfileService profileService;
 
     public TrialSessionService(SessionService sessionService, SessionRepository repository,
             CatalogService catalogService, VariantSelector variantSelector, PaceService paceService,
-            RandomGenerator random) {
+            RandomGenerator random, ProfileService profileService) {
+        this.profileService = profileService;
         this.sessionService = sessionService;
         this.repository = repository;
         this.catalogService = catalogService;
@@ -65,7 +68,8 @@ public class TrialSessionService {
         }
         double pace = paceService.multiplier(paceService.multipliers(userId), exercise.categoryId());
         LevelDefinition definition = PaceScaler.apply(catalogService.level(exercise.id(), level), pace);
-        UUID variantId = variantSelector.pick(userId, exercise.id(), level).id();
+        UUID variantId = variantSelector.pick(userId, exercise.id(), level,
+                profileService.colorPreferences(userId).paletteCode()).id();
         PlannedItem item = new PlannedItem(exercise.id(), variantId, exercise.categoryId(), level, random.nextLong(),
                 definition.params(), definition.estimatedSeconds(), definition.targetResponseMs());
         int minutes = Math.max(1, (int) Math.ceil(definition.estimatedSeconds() / 60.0));

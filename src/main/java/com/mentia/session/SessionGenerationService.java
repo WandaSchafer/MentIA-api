@@ -34,6 +34,7 @@ import com.mentia.performance.PaceService;
 import com.mentia.performance.PerformanceService;
 import com.mentia.performance.dto.PerformanceSnapshot;
 import com.mentia.profile.ProfileService;
+import com.mentia.profile.dto.ColorPreferences;
 import com.mentia.session.domain.PlannedItem;
 import com.mentia.session.domain.SessionStatus;
 import com.mentia.session.domain.SessionType;
@@ -42,7 +43,8 @@ import com.mentia.session.dto.SessionResponse;
 /**
  * Generación de sesiones de entrenamiento (BACK-09): llena el tiempo pedido con ejercicios de las categorías
  * del MVP (o de una sola, si se pide), priorizando las de menor desempeño, al nivel actual del usuario en cada una y con rotación de
- * ejercicios y variantes. Solo usa juegos desbloqueados (E2-06) y aplica el ritmo de cada área (E2-05).
+ * ejercicios y variantes. Solo usa juegos desbloqueados (E2-06), aplica el ritmo de cada área (E2-05) y respeta las preferencias de colores
+ * (E2-13).
  */
 @Service
 public class SessionGenerationService {
@@ -109,6 +111,7 @@ public class SessionGenerationService {
         int minutes = durationMinutes != null ? durationMinutes : profileService.sessionMinutes(userId);
         Map<UUID, PerformanceSnapshot> performance = performanceService.current(userId);
         Map<UUID, Double> pace = paceService.multipliers(userId);
+        ColorPreferences colors = profileService.colorPreferences(userId);
         PlayableExercisesQuery playableSource = playableQuery.getIfAvailable();
         Set<UUID> playable = playableSource != null ? playableSource.playableExercises(userId) : null;
         Map<UUID, Integer> levelByCategory = new HashMap<>();
@@ -128,6 +131,10 @@ public class SessionGenerationService {
             for (ExerciseDefinition exercise : catalogService.activeExercises(ref.code())) {
                 // Solo juegos desbloqueados (E2-06).
                 if (playable != null && !playable.contains(exercise.id())) {
+                    continue;
+                }
+                // Sin juegos de colores si la persona lo eligió (E2-13).
+                if (colors.hideColorGames() && exercise.colorDependent()) {
                     continue;
                 }
                 // El ritmo escala los tiempos del nivel sin cambiar su dificultad (E2-05).
@@ -153,7 +160,7 @@ public class SessionGenerationService {
         for (Choice choice : choices) {
             int level = levelByCategory.get(choice.categoryId());
             LevelDefinition definition = levelByExercise.get(choice.exerciseId());
-            UUID variantId = variantSelector.pick(userId, choice.exerciseId(), level).id();
+            UUID variantId = variantSelector.pick(userId, choice.exerciseId(), level, colors.paletteCode()).id();
             items.add(new PlannedItem(choice.exerciseId(), variantId, choice.categoryId(), level, random.nextLong(),
                     definition.params(), definition.estimatedSeconds(), definition.targetResponseMs()));
             itemsByCategory.merge(codeByCategory.get(choice.categoryId()), 1, Integer::sum);

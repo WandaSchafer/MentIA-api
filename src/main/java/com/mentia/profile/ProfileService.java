@@ -4,6 +4,7 @@ import com.mentia.catalog.CatalogService;
 import com.mentia.common.error.FieldValidationException;
 import com.mentia.profile.domain.AgeRange;
 import com.mentia.profile.domain.TrainingProfile;
+import com.mentia.profile.dto.ColorPreferences;
 import com.mentia.profile.dto.ProfileResponse;
 import com.mentia.profile.dto.ProfileUpdateRequest;
 import java.time.Clock;
@@ -19,7 +20,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Perfil de entrenamiento: rango etario, nivel educativo (el motor no lo usa), duración de sesión, objetivos y onboarding.
+ * Perfil de entrenamiento: rango etario, nivel educativo (el motor no lo usa), duración de sesión, objetivos, onboarding
+ * y preferencias de colores (E2-13).
  */
 @Service
 public class ProfileService {
@@ -57,6 +59,14 @@ public class ProfileService {
         return load(userId).getSessionMinutes();
     }
 
+    /** Paleta y juegos de colores (E2-13), para armar sesiones, desbloqueos y la evaluación. */
+    @Transactional(readOnly = true)
+    public ColorPreferences colorPreferences(UUID userId) {
+        return profileRepository.findById(userId)
+                .map(p -> new ColorPreferences(p.getColorPalette(), p.isHideColorGames()))
+                .orElse(ColorPreferences.DEFAULT);
+    }
+
     @Transactional
     public ProfileResponse update(UUID userId, ProfileUpdateRequest request) {
         TrainingProfile profile = load(userId);
@@ -73,6 +83,12 @@ public class ProfileService {
         }
         if (request.goals() != null) {
             profile.changeGoals(validGoals(request.goals()));
+        }
+        if (request.colorPalette() != null) {
+            profile.changeColorPalette(request.colorPalette());
+        }
+        if (request.hideColorGames() != null) {
+            profile.changeHideColorGames(request.hideColorGames());
         }
         if (request.onboardingCompleted() != null
                 && profile.changeOnboardingCompleted(request.onboardingCompleted(), now)) {

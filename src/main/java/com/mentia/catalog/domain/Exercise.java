@@ -46,6 +46,9 @@ public class Exercise {
     @Column(name = "post_mvp", nullable = false)
     private boolean postMvp;
 
+    @Column(name = "color_dependent", nullable = false)
+    private boolean colorDependent;
+
     protected Exercise() {
     }
 
@@ -83,5 +86,10 @@ public class Exercise {
 
     public boolean isPostMvp() {
         return postMvp;
+    }
+
+    /** Si el juego depende de distinguir colores (E2-13). */
+    public boolean isColorDependent() {
+        return colorDependent;
     }
 }

@@ -534,6 +534,12 @@ Pedido de Wanda (13/12/2026): quien no distingue bien algunos colores tiene que 
 - Con `hideColorGames`, la sesión, los desbloqueos y la evaluación inicial no incluyen juegos que dependen del color, y se reemplazan por otro del área para que nadie quede trabado.
 - Con una paleta elegida, se usan solo las variantes aptas para esa paleta. Hay que sembrar variantes con colores que se distingan bien en cada paleta (por ejemplo, para Color y palabra).
 - El ranking no se ve afectado, porque mide constancia y XP y no qué juegos se jugaron.
+- Implementado así (migración `V24__color_accessibility.sql`):
+  - Perfil: `colorPalette` (`DEFAULT` por defecto) y `hideColorGames` en `GET` y `PUT /profile`. `ProfileService.colorPreferences` los da a los demás módulos.
+  - `exercises.color_dependent`: hoy solo Color y palabra. `exercise_variants.palettes`: lista de paletas para las que sirve la variante; `NULL` es "no depende del color" y sirve para todas.
+  - Variantes nuevas de Color y palabra, una por paleta (`colores-sin-rojo-verde`, `colores-sin-azul-amarillo`, `colores-alto-contraste`), basadas en la paleta Okabe-Ito. Son una propuesta: hay que validarlas con un simulador de visión de colores y con el front antes de publicarlas. Las 3 variantes de antes quedan para `DEFAULT`.
+  - La selección de variantes (`VariantSelector`) filtra por paleta; si ninguna sirve, usa todas para no dejar a la persona sin juego. La evaluación usa la primera variante apta.
+  - Con `hideColorGames`: la sesión, los desbloqueos (`GET /unlocks` ni lo lista) y la prueba no incluyen juegos de colores. En la evaluación inicial se repite otro juego del área para que todas tengan los mismos ítems.
 
 #### E2-12 Puntaje parcial según qué tan cerca estuvo la respuesta
 Pedido de Wanda (12/12/2026): el ajuste de nivel no tiene que mirar solo si la respuesta fue correcta o incorrecta, sino qué tan cerca estuvo. Con la secuencia `123456`, contestar `123856` (un solo elemento cambiado) está mucho más cerca que `231987`, y `123567` (se saltó un elemento) también está cerca, aunque casi todas las posiciones queden corridas.

@@ -1,5 +1,6 @@
 package com.mentia.catalog.domain;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -35,6 +36,10 @@ public class ExerciseVariant {
     @Column(name = "active", nullable = false)
     private boolean active;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "palettes")
+    private List<String> palettes;
+
     protected ExerciseVariant() {
     }
 
@@ -56,5 +61,10 @@ public class ExerciseVariant {
 
     public boolean isActive() {
         return active;
+    }
+
+    /** Paletas para las que sirve (E2-13), o null si no depende del color. */
+    public List<String> getPalettes() {
+        return palettes;
     }
 }

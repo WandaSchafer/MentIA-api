@@ -27,6 +27,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import com.mentia.catalog.CatalogService;
 import com.mentia.common.error.FieldValidationException;
 import com.mentia.profile.domain.AgeRange;
+import com.mentia.profile.domain.ColorPalette;
 import com.mentia.profile.domain.EducationLevel;
 import com.mentia.profile.domain.TrainingProfile;
 import com.mentia.profile.dto.ProfileResponse;
@@ -67,7 +68,8 @@ class ProfileServiceTest {
     void elPerfilInicialTieneLosValoresPorDefecto() {
         ProfileResponse response = service.get(USER);
 
-        assertThat(response).isEqualTo(new ProfileResponse(AgeRange.FROM_18_TO_24, null, 10, List.of(), false, false));
+        assertThat(response).isEqualTo(new ProfileResponse(AgeRange.FROM_18_TO_24, null, 10, List.of(), false, false,
+                ColorPalette.DEFAULT, false));
     }
 
     @Test

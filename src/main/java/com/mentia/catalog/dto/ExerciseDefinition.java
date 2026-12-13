@@ -17,11 +17,12 @@ public record ExerciseDefinition(
         UUID categoryId,
         String categoryCode,
         Modality modality,
-        String instructions) {
+        String instructions,
+        boolean colorDependent) {
 
     public static ExerciseDefinition from(Exercise exercise) {
         return new ExerciseDefinition(exercise.getId(), exercise.getCode(), exercise.getName(), exercise.getType(),
                 exercise.getCategory().getId(), exercise.getCategory().getCode(), exercise.getModality(),
-                exercise.getInstructions());
+                exercise.getInstructions(), exercise.isColorDependent());
     }
 }

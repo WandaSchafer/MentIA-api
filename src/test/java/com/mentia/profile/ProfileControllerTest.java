@@ -30,6 +30,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.mentia.common.error.FieldValidationException;
 import com.mentia.profile.domain.AgeRange;
+import com.mentia.profile.domain.ColorPalette;
 import com.mentia.profile.domain.EducationLevel;
 import com.mentia.profile.dto.ProfileResponse;
 import com.mentia.profile.dto.ProfileUpdateRequest;
@@ -40,7 +41,8 @@ class ProfileControllerTest extends WebLayerTest {
 
     private static final UUID USER = UUID.randomUUID();
     private static final ProfileResponse PROFILE = new ProfileResponse(
-            AgeRange.FROM_25_TO_30, EducationLevel.UNIVERSITARIO_EN_CURSO, 15, List.of("ATENCION"), true, false);
+            AgeRange.FROM_25_TO_30, EducationLevel.UNIVERSITARIO_EN_CURSO, 15, List.of("ATENCION"), true, false,
+            ColorPalette.DEFAULT, false);
 
     @Autowired
     MockMvc mockMvc;
