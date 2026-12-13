@@ -21,10 +21,22 @@ public record RegisterRequest(
         String password,
 
         @NotNull(message = "El rango etario es obligatorio")
-        AgeRange ageRange) {
+        AgeRange ageRange,
+
+        // Opcional: sin valor se crea una cuenta USER.
+        AccountType accountType) {
+
+    public RegisterRequest(String username, String password, AgeRange ageRange) {
+        this(username, password, ageRange, null);
+    }
+
+    public AccountType accountTypeOrDefault() {
+        return accountType == null ? AccountType.USER : accountType;
+    }
 
     @Override
     public String toString() {
-        return "RegisterRequest[username=" + username + ", password=***, ageRange=" + ageRange + "]";
+        return "RegisterRequest[username=" + username + ", password=***, ageRange=" + ageRange
+                + ", accountType=" + accountType + "]";
     }
 }

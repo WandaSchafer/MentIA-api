@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.mentia.auth.domain.User;
+import com.mentia.auth.dto.AccountType;
 import com.mentia.auth.dto.LoginRequest;
 import com.mentia.auth.dto.RegisterRequest;
 import com.mentia.auth.dto.RegisterResponse;
@@ -208,6 +209,90 @@ class AuthServiceTest {
         given(revocationService.isRevoked(previous)).willReturn(true);
         assertThatThrownBy(() -> authService.refresh(previous)).isInstanceOf(ApiException.class);
         verify(revocationService, never()).revoke(any(), any());
+    }
+
+    @Test
+    void registraUnaCuentaSupervisadaCuandoSeLaPide() {
+        UUID id = UUID.randomUUID();
+        given(userRepository.saveAndFlush(any())).willAnswer(inv -> withId(inv.getArgument(0), id));
+
+        authService.register(new RegisterRequest("acompanado", PASSWORD, AgeRange.FROM_41, AccountType.SUPERVISED));
+
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getRole()).isEqualTo(Role.SUPERVISED);
+        assertThat(saved.getValue().availableProfiles()).containsExactly(Role.SUPERVISED);
+    }
+
+    @Test
+    void loginArrancaConElTipoDeCuentaYListaLosPerfiles() {
+        User user = existingUser("lector");
+        user.enableSupervisor();
+
+        TokenResponse response = authService.login(new LoginRequest("lector", PASSWORD));
+
+        assertThat(response.role()).isEqualTo(Role.USER);
+        assertThat(response.profiles()).containsExactly(Role.USER, Role.SUPERVISOR);
+        assertThat(jwtService.parse(response.accessToken()).orElseThrow().role()).isEqualTo(Role.USER);
+    }
+
+    @Test
+    void cambiarAlPerfilSupervisorEmiteOtroTokenYRevocaElAnterior() {
+        User user = withId(new User("lector", "hash", "recovery-hash", NOW), UUID.randomUUID());
+        user.enableSupervisor();
+        given(userRepository.findById(user.getId())).willReturn(Optional.of(user));
+        AuthenticatedUser current = new AuthenticatedUser(user.getId(), "actual", NOW, NOW.plusSeconds(3600), 2,
+                Role.USER);
+
+        TokenResponse response = authService.switchProfile(current, Role.SUPERVISOR);
+
+        AuthenticatedUser switched = jwtService.parse(response.accessToken()).orElseThrow();
+        assertThat(switched.role()).isEqualTo(Role.SUPERVISOR);
+        assertThat(switched.tokenVersion()).isEqualTo(2);
+        assertThat(response.role()).isEqualTo(Role.SUPERVISOR);
+        verify(revocationService).revoke("actual", NOW.plusSeconds(3600));
+    }
+
+    @Test
+    void noSePuedeCambiarAUnPerfilQueLaCuentaNoTiene() {
+        User user = withId(new User("lector", "hash", "recovery-hash", NOW), UUID.randomUUID());
+        given(userRepository.findById(user.getId())).willReturn(Optional.of(user));
+        AuthenticatedUser current = new AuthenticatedUser(user.getId(), "actual", NOW, NOW.plusSeconds(3600), 0,
+                Role.USER);
+
+        for (Role profile : new Role[] {Role.SUPERVISOR, Role.ADMIN, Role.SUPERVISED}) {
+            assertThatThrownBy(() -> authService.switchProfile(current, profile))
+                    .isInstanceOfSatisfying(ApiException.class,
+                            e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PROFILE_NOT_AVAILABLE));
+        }
+        verify(revocationService, never()).revoke(any(), any());
+    }
+
+    @Test
+    void unaCuentaSupervisadaNoPuedeActivarElPerfilSupervisor() {
+        User user = withId(new User("acompanado", "hash", "recovery-hash", NOW, Role.SUPERVISED),
+                UUID.randomUUID());
+        given(userRepository.findById(user.getId())).willReturn(Optional.of(user));
+        AuthenticatedUser current = new AuthenticatedUser(user.getId(), "actual", NOW, NOW.plusSeconds(3600), 0,
+                Role.SUPERVISED);
+
+        assertThatThrownBy(() -> authService.enableSupervisorProfile(current))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PROFILE_NOT_AVAILABLE));
+        assertThat(user.isSupervisorEnabled()).isFalse();
+    }
+
+    @Test
+    void renovarConservaElPerfilActivo() {
+        User user = withId(new User("lector", "hash", "recovery-hash", NOW), UUID.randomUUID());
+        user.enableSupervisor();
+        given(userRepository.findById(user.getId())).willReturn(Optional.of(user));
+        AuthenticatedUser previous = new AuthenticatedUser(user.getId(), "anterior", NOW, NOW.plusSeconds(3600), 0,
+                Role.SUPERVISOR);
+
+        TokenResponse response = authService.refresh(previous);
+
+        assertThat(jwtService.parse(response.accessToken()).orElseThrow().role()).isEqualTo(Role.SUPERVISOR);
     }
 
     private User existingUser(String username) {

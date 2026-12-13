@@ -11,8 +11,11 @@ info:
     - Los errores usan `application/problem+json` (RFC 7807) con un campo `code` estable.
     - Codigos de error usados: VALIDATION_ERROR, USERNAME_TAKEN, INVALID_CREDENTIALS, INVALID_RECOVERY,
       UNAUTHORIZED, FORBIDDEN, ASSESSMENT_REQUIRED, SESSION_NOT_FOUND, SESSION_STATE_INVALID, ITEM_NOT_IN_SESSION,
-      ATTEMPT_CONFLICT.
+      ATTEMPT_CONFLICT, PROFILE_NOT_AVAILABLE.
     - Los endpoints marcados "solo ADMIN" requieren ese rol; con rol USER responden 403 FORBIDDEN.
+    - Perfiles (E2-02): el JWT lleva el perfil activo (`USER`, `SUPERVISED`, `SUPERVISOR` o `ADMIN`). Los endpoints
+      de entrenamiento (todo salvo `/auth/**` y `/admin/**`) responden 403 FORBIDDEN con el perfil `SUPERVISOR`:
+      para entrenar hay que cambiar de perfil con `POST /auth/switch-profile`.
       Para errores inesperados del servidor se usa ademas INTERNAL_ERROR (500).
     - Los scores y niveles representan desempeno dentro de MentIA. No son mediciones clinicas.
     - Fechas y horas en UTC (ISO 8601).
@@ -85,7 +88,7 @@ paths:
       tags: [Auth]
       operationId: refreshSession
       summary: Renovar una sesion vigente sin volver a ingresar la contrasena
-      description: Requiere un Bearer vigente y no revocado. Emite un token nuevo y revoca el anterior. No modifica suscripciones de notificaciones.
+      description: Requiere un Bearer vigente y no revocado. Emite un token nuevo y revoca el anterior. Conserva el perfil activo. No modifica suscripciones de notificaciones.
       responses:
         '200':
           description: Sesion renovada
@@ -95,6 +98,51 @@ paths:
                 $ref: '#/components/schemas/TokenResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  /auth/profiles/supervisor:
+    post:
+      tags: [Auth]
+      operationId: enableSupervisorProfile
+      summary: Activar el perfil supervisor en la cuenta (E2-02)
+      description: |
+        Suma el perfil `SUPERVISOR` a una cuenta `USER` o `ADMIN`. Es idempotente y no cambia el perfil activo:
+        para usarlo hay que llamar a `POST /auth/switch-profile`. Una cuenta `SUPERVISED` responde 403
+        `PROFILE_NOT_AVAILABLE`.
+      responses:
+        '204':
+          description: Perfil supervisor activado
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /auth/switch-profile:
+    post:
+      tags: [Auth]
+      operationId: switchProfile
+      summary: Cambiar el perfil activo (E2-02)
+      description: |
+        Emite un token nuevo con el perfil pedido y revoca el actual. El perfil tiene que estar en `profiles`
+        de la cuenta; si no, responde 403 `PROFILE_NOT_AVAILABLE`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SwitchProfileRequest'
+      responses:
+        '200':
+          description: Token con el perfil nuevo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /auth/logout:
     post:
@@ -993,6 +1041,13 @@ components:
           maxLength: 72
         ageRange:
           $ref: '#/components/schemas/AgeRange'
+        accountType:
+          type: string
+          enum: [USER, SUPERVISED]
+          default: USER
+          description: |
+            Tipo de cuenta. `SUPERVISED` es para una persona supervisada, que crea la cuenta con ayuda de quien la
+            acompaña. El perfil supervisor no es un tipo de cuenta: se activa con `POST /auth/profiles/supervisor`.
 
     RegisterResponse:
       type: object
@@ -1020,7 +1075,7 @@ components:
 
     TokenResponse:
       type: object
-      required: [accessToken, tokenType, expiresIn, role]
+      required: [accessToken, tokenType, expiresIn, role, profiles]
       properties:
         accessToken:
           type: string
@@ -1032,9 +1087,28 @@ components:
           description: Segundos hasta el vencimiento
           example: 2592000
         role:
-          type: string
-          enum: [USER, ADMIN]
-          description: ADMIN habilita herramientas de debug (por ejemplo, saltear la evaluacion). Los permisos los controla el servidor.
+          $ref: '#/components/schemas/AccessProfile'
+        profiles:
+          type: array
+          description: Perfiles a los que puede cambiar la cuenta, empezando por su tipo de cuenta.
+          items:
+            $ref: '#/components/schemas/AccessProfile'
+
+    AccessProfile:
+      type: string
+      enum: [USER, ADMIN, SUPERVISOR, SUPERVISED]
+      description: |
+        Perfil activo del token. `USER` entrena; `SUPERVISED` entrena con la version simple; `SUPERVISOR` acompana a
+        sus supervisados y no entrena; `ADMIN` habilita herramientas de administracion y debug. Los permisos los
+        controla el servidor.
+
+    SwitchProfileRequest:
+      type: object
+      additionalProperties: false
+      required: [profile]
+      properties:
+        profile:
+          $ref: '#/components/schemas/AccessProfile'
 
     RecoveryResetRequest:
       type: object

@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import com.mentia.security.Role;
@@ -43,23 +44,57 @@ public class User {
     @Column(name = "recovery_locked_until")
     private Instant recoveryLockedUntil;
 
-    // Todo usuario nace USER; ADMIN se asigna a mano en la base (ver README).
+    // Tipo de cuenta: USER o SUPERVISED al registrarse; ADMIN se asigna a mano en la base (ver README).
+    // Nunca SUPERVISOR: ese es un perfil que se activa con supervisorEnabled.
     @Enumerated(EnumType.STRING)
-    @Column(name = "role", nullable = false)
+    @Column(name = "role", nullable = false, length = 20)
     private Role role = Role.USER;
+
+    @Column(name = "supervisor_enabled", nullable = false)
+    private boolean supervisorEnabled;
 
     protected User() {
     }
 
     public User(String username, String passwordHash, String recoveryCodeHash, Instant createdAt) {
+        this(username, passwordHash, recoveryCodeHash, createdAt, Role.USER);
+    }
+
+    public User(String username, String passwordHash, String recoveryCodeHash, Instant createdAt, Role role) {
+        if (role != Role.USER && role != Role.SUPERVISED) {
+            throw new IllegalArgumentException("Al registrarse solo se crean cuentas USER o SUPERVISED");
+        }
         this.username = username;
         this.passwordHash = passwordHash;
         this.recoveryCodeHash = recoveryCodeHash;
         this.createdAt = createdAt;
+        this.role = role;
     }
 
+    /** Tipo de cuenta. Es también el perfil con el que arranca cada login. */
     public Role getRole() {
         return role;
+    }
+
+    public boolean isSupervisorEnabled() {
+        return supervisorEnabled;
+    }
+
+    /** Solo una cuenta USER o ADMIN puede sumar el perfil supervisor. */
+    public boolean canEnableSupervisor() {
+        return role == Role.USER || role == Role.ADMIN;
+    }
+
+    public void enableSupervisor() {
+        if (!canEnableSupervisor()) {
+            throw new IllegalStateException("Una cuenta " + role + " no puede activar el perfil supervisor");
+        }
+        supervisorEnabled = true;
+    }
+
+    /** Perfiles a los que puede cambiar la cuenta, empezando por su tipo de cuenta. */
+    public List<Role> availableProfiles() {
+        return supervisorEnabled ? List.of(role, Role.SUPERVISOR) : List.of(role);
     }
 
     public void changePassword(String passwordHash) {

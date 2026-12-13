@@ -25,6 +25,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @Configuration
 public class SecurityConfig {
 
+    private static final String[] TRAINING_ROLES = java.util.Arrays.stream(Role.values())
+            .filter(Role::trains).map(Role::name).toArray(String[]::new);
+
     private final ObjectMapper objectMapper;
 
     public SecurityConfig(ObjectMapper objectMapper) {
@@ -48,17 +51,20 @@ public class SecurityConfig {
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/recovery/reset").permitAll()
                         .requestMatchers("/error").permitAll()
+                        // Sesión y cambio de perfil: cualquier perfil autenticado.
+                        .requestMatchers("/api/v1/auth/**").authenticated()
                         .requestMatchers("/api/v1/admin/**").hasRole(Role.ADMIN.name())
                         // Herramientas de debug.
                         .requestMatchers(HttpMethod.POST, "/api/v1/assessment/skip").hasRole(Role.ADMIN.name())
-                        .anyRequest().authenticated())
+                        // Todo lo demás es entrenamiento: el perfil supervisor no entra (regla 6 de CLAUDE.md).
+                        .anyRequest().hasAnyRole(TRAINING_ROLES))
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((request, response, ex) -> writeProblem(response,
                                 ProblemDetails.of(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED,
                                         "Necesitás iniciar sesión para acceder a este recurso.")))
                         .accessDeniedHandler((request, response, ex) -> writeProblem(response,
                                 ProblemDetails.of(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN,
-                                        "No tenés acceso a este recurso."))))
+                                        "No tenés acceso a este recurso con el perfil actual."))))
                 .build();
     }
 

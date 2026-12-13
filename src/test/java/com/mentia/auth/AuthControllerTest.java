@@ -26,6 +26,7 @@ import com.mentia.auth.dto.TokenResponse;
 import com.mentia.security.AuthenticatedUser;
 import com.mentia.support.WebLayerTest;
 import com.mentia.security.Role;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -148,7 +149,7 @@ class AuthControllerTest extends WebLayerTest {
 
     @Test
     void loginDevuelveElTokenConElContrato() throws Exception {
-        given(authService.login(any())).willReturn(TokenResponse.bearer("un.jwt.firmado", 86400, Role.USER));
+        given(authService.login(any())).willReturn(TokenResponse.bearer("un.jwt.firmado", 86400, Role.USER, List.of(Role.USER)));
 
         login("""
                 {"username": "Lector_Nocturno", "password": "una-clave-larga"}""")
@@ -274,7 +275,7 @@ class AuthControllerTest extends WebLayerTest {
     @Test
     void renovarRequiereSesionYRespetaElContrato() throws Exception {
         UUID userId = UUID.randomUUID();
-        given(authService.refresh(any())).willReturn(TokenResponse.bearer("nuevo.jwt.firmado", 2592000, Role.USER));
+        given(authService.refresh(any())).willReturn(TokenResponse.bearer("nuevo.jwt.firmado", 2592000, Role.USER, List.of(Role.USER)));
         mockMvc.perform(post("/api/v1/auth/refresh").with(authenticatedAs(userId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("nuevo.jwt.firmado"))
