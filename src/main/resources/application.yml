@@ -131,6 +131,10 @@ mentia:
   # Misiones semanales (E2-09): cuántas se asignan cada lunes. El catálogo está en la tabla mission_templates.
   missions:
     per-week: 3
+  # Ranking semanal (E2-10): XP y constancia de la semana, nunca nivel ni score. El mundial y las ligas son opcionales.
+  leagues:
+    default-visible: true          # si aparece mientras no elija otra cosa
+    global-top: 50                 # posiciones que muestra el ranking mundial
   # Capa de IA (IA-01). Fuera del motor: la IA nunca decide dificultad ni selecciona ejercicios.
   # Para activarla: MENTIA_AI_ENABLED=true y MENTIA_AI_API_KEY en el entorno (la key nunca va acá).
   # El proveedor se elige con MENTIA_AI_PROVIDER (openai o anthropic); la key tiene que ser de ese proveedor.
