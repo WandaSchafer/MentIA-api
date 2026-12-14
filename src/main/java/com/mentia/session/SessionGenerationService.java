@@ -71,13 +71,16 @@ public class SessionGenerationService {
     private final ModifierProperties modifierProperties;
     private final AuthService authService;
     private final StageChallengeRules challengeRules;
+    private final AgentSessionPlanner agentPlanner;
 
     public SessionGenerationService(SessionService sessionService, SessionRepository repository,
             SessionHistoryService historyService, PerformanceService performanceService, ProfileService profileService,
             CatalogService catalogService, VariantSelector variantSelector, SessionPlanner planner,
             EngineProperties engine, RotationProperties rotation, RandomGenerator random, PaceService paceService,
             ObjectProvider<PlayableExercisesQuery> playableQuery, ModifierCatalog modifierCatalog,
-            ModifierProperties modifierProperties, AuthService authService, StageChallengeRules challengeRules) {
+            ModifierProperties modifierProperties, AuthService authService, StageChallengeRules challengeRules,
+            AgentSessionPlanner agentPlanner) {
+        this.agentPlanner = agentPlanner;
         this.challengeRules = challengeRules;
         this.modifierCatalog = modifierCatalog;
         this.modifierProperties = modifierProperties;
@@ -135,8 +138,12 @@ public class SessionGenerationService {
         boolean supervised = authService.isSupervised(userId);
         // Desafío de etapa (E2-11): como mucho un área por sesión, nunca para el supervisado.
         UUID challengeCategory = null;
+        // Para la propuesta del agente (E2-07): todas las áreas y los juegos que se pueden jugar hoy.
+        Map<String, UUID> categoryIdByCode = new LinkedHashMap<>();
+        Map<String, ExerciseDefinition> allowedGames = new LinkedHashMap<>();
 
         for (CategoryRef ref : catalogService.activeMvpCategories()) {
+            categoryIdByCode.put(ref.code(), ref.id());
             if (category != null && !category.equals(ref.code())) {
                 continue;
             }
@@ -164,6 +171,7 @@ public class SessionGenerationService {
                 LevelDefinition definition = PaceScaler.apply(catalogService.level(exercise.id(), level),
                         paceService.multiplier(pace, ref.id()));
                 levelByExercise.put(exercise.id(), definition);
+                allowedGames.put(exercise.code(), exercise);
                 exercises.add(new ExerciseOption(exercise.id(), definition.estimatedSeconds()));
             }
             if (!exercises.isEmpty()) {
@@ -174,12 +182,22 @@ public class SessionGenerationService {
             throw new IllegalStateException("No hay ejercicios activos en las categorías del MVP");
         }
 
-        Map<UUID, Integer> exerciseUsage = historyService.recentUsage(userId, rotation.lookbackSessions())
-                .exercisesSessionsAgo();
-        List<Choice> choices = planner.plan(minutes * 60, options, exerciseUsage);
-
+        // Primero la propuesta del agente, si hay y pasa la revisión. Con desafío de etapa arma el motor.
+        AgentSessionPlanner.Decision agentDecision = challengeCategory != null ? AgentSessionPlanner.Decision.none()
+                : agentPlanner.plan(new AgentSessionPlanner.Inputs(userId, supervised, minutes * 60, performance, pace,
+                        categoryIdByCode, allowedGames, colors.paletteCode()));
         List<PlannedItem> items = new ArrayList<>();
         Map<String, Integer> itemsByCategory = new LinkedHashMap<>();
+        if (agentDecision.used()) {
+            for (PlannedItem item : agentDecision.items()) {
+                items.add(item);
+                codeByCategory.putIfAbsent(item.categoryId(), catalogService.categoryCode(item.categoryId()));
+                itemsByCategory.merge(codeByCategory.get(item.categoryId()), 1, Integer::sum);
+            }
+        }
+        List<Choice> choices = agentDecision.used() ? List.of()
+                : planner.plan(minutes * 60, options, historyService.recentUsage(userId, rotation.lookbackSessions())
+                        .exercisesSessionsAgo());
         for (Choice choice : choices) {
             int level = levelByCategory.get(choice.categoryId());
             LevelDefinition definition = levelByExercise.get(choice.exerciseId());
@@ -224,10 +242,17 @@ public class SessionGenerationService {
             RationaleBuilder.addStageChallenge(rationale, codeByCategory.get(challengeCategory),
                     namesByCode().get(codeByCategory.get(challengeCategory)));
         }
+        if (agentDecision.used()) {
+            RationaleBuilder.addAgent(rationale, agentDecision.reason());
+        } else if (agentDecision.proposalId() != null) {
+            RationaleBuilder.addEngine(rationale);
+        }
         modifier.ifPresent(pick -> RationaleBuilder.addModifier(rationale,
                 codeByCategory.get(items.get(pick.itemIndex()).categoryId()), pick.modifier().name(),
                 catalogService.exercise(items.get(pick.itemIndex()).exerciseId()).name()));
-        return new Generated(sessionService.create(userId, SessionType.TRAINING, minutes, items, rationale), true);
+        SessionResponse created = sessionService.create(userId, SessionType.TRAINING, minutes, items, rationale);
+        agentPlanner.record(agentDecision, created.id());
+        return new Generated(created, true);
     }
 
     /** Como máximo un modificador por sesión, nunca para el supervisado (E2-11; el llamador lo excluye). */

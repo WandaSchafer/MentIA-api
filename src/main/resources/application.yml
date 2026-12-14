@@ -216,6 +216,28 @@ mentia:
     stage-size: 10
     # Peso de la sesión nueva en el score: score = score × (1 − α) + scoreSesión × α.
     ema-alpha: 0.3
+    # Agente que propone la próxima sesión (E2-07). El motor revisa cada propuesta con estos límites; si no pasa, o no
+    # hay propuesta, arma la sesión con sus reglas. Un perfil por tipo de usuario (decidido con Wanda, 13/12/2026).
+    agent:
+      enabled: true
+      trial-period: 1d             # modo prueba: el primer día se guardan las propuestas pero arma el motor
+      max-age: 24h                 # una propuesta más vieja no se usa
+      max-reason-chars: 140
+      profiles:
+        common:
+          max-level-step: 1        # hasta 1 nivel arriba o abajo por área y por sesión
+          level-up-after: 0
+          level-down-after: 0
+          max-pace-step: 0.2
+          min-pace: 0.5            # igual que mentia.pace.min
+          max-new-games: 99        # sin límite aparte
+        supervised:                # más cuidadoso: el supervisado típico es un adulto mayor
+          max-level-step: 1
+          level-up-after: 2        # sube solo después de 2 sesiones seguidas bien jugadas en el área
+          level-down-after: 2      # baja solo después de 2 sesiones flojas seguidas
+          max-pace-step: 0.1
+          min-pace: 1.0            # nunca le pide más velocidad que el ritmo de referencia
+          max-new-games: 1
     # Ajuste de nivel por categoría (propuesta inicial de la sección 7 del plan). Cada actividad suma o resta
     # puntos al progreso dentro del nivel (0 a 100): al llegar a 100 sube un nivel, al llegar a 0 baja uno.
     accuracy-up: 0.85                # suma si la precisión es >= esto...

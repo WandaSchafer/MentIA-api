@@ -21,6 +21,8 @@ final class RationaleBuilder {
     static final String TRIAL = "TRIAL";
     static final String MODIFIER = "MODIFIER";
     static final String STAGE_CHALLENGE = "STAGE_CHALLENGE";
+    static final String AGENT = "AGENT";
+    static final String ENGINE = "ENGINE";
 
     private RationaleBuilder() {
     }
@@ -89,6 +91,20 @@ final class RationaleBuilder {
         String name = categoryName != null ? categoryName.toLowerCase(Locale.ROOT) : categoryCode;
         rationale.add(entry(STAGE_CHALLENGE, categoryCode, "Llegaste al final de la etapa en " + name
                 + ". Hoy esos juegos vienen un nivel más arriba: si te va bien, pasás a la etapa siguiente."));
+    }
+
+    /**
+     * La sesión salió de la propuesta del agente, revisada por el motor (E2-07). Va primero. Sin motivo válido del
+     * agente, un texto fijo.
+     */
+    static void addAgent(List<Map<String, Object>> rationale, String reason) {
+        rationale.add(0, entry(AGENT, null, reason != null ? reason
+                : "Armamos esta sesión según cómo te fue en las últimas."));
+    }
+
+    /** Había propuesta del agente pero la sesión la armó el motor (E2-07). El porqué queda en la propuesta. */
+    static void addEngine(List<Map<String, Object>> rationale) {
+        rationale.add(0, entry(ENGINE, null, "Armamos esta sesión con las reglas de siempre."));
     }
 
     /** Motivo de una sesión de prueba (E2-06). */
