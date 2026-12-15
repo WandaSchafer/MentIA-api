@@ -21,8 +21,7 @@ import com.mentia.catalog.domain.Modality;
  */
 class CatalogContractTest {
 
-    private static final Path MIGRATION = Path.of("src/main/resources/db/migration/V3__catalog_exercises.sql");
-    private static final Path VARIANTS_MIGRATION = Path.of("src/main/resources/db/migration/V7__exercise_variants.sql");
+    private static final Path MIGRATIONS = Path.of("src/main/resources/db/migration");
 
     @Test
     void exerciseTypeCoincideConElContrato() throws IOException {
@@ -36,25 +35,35 @@ class CatalogContractTest {
 
     @Test
     void elSeedDefineParametrosYDuracionParaCadaTipo() throws IOException {
-        String sql = Files.readString(MIGRATION);
+        String sql = allMigrations();
         for (ExerciseType type : ExerciseType.values()) {
             String when = "WHEN '" + type.name() + "'";
-            // Un WHEN para params, otro para estimated_seconds.
+            // Al menos la rama de la curva de niveles (E2-04); los juegos del MVP tienen además las de V3.
             assertThat(sql.split(java.util.regex.Pattern.quote(when), -1).length - 1)
                     .as("ramas CASE para %s", type)
-                    .isGreaterThanOrEqualTo(2);
+                    .isGreaterThanOrEqualTo(1);
         }
     }
 
     @Test
     void cadaMecanicaActivaTieneAlMenosTresVariantesEnElSeed() throws IOException {
-        String sql = Files.readString(VARIANTS_MIGRATION);
+        String sql = allMigrations();
         for (ExerciseType type : ExerciseType.values()) {
             if (type == ExerciseType.AUDITORY_SEQUENCE) {
                 continue; // Inactivo en el seed de BACK-04.
             }
             long variants = sql.lines().filter(line -> line.strip().startsWith("('" + type.name() + "',")).count();
             assertThat(variants).as("variantes de %s", type).isGreaterThanOrEqualTo(3);
+        }
+    }
+
+    private static String allMigrations() throws IOException {
+        try (var files = Files.list(MIGRATIONS)) {
+            StringBuilder all = new StringBuilder();
+            for (Path file : files.sorted().toList()) {
+                all.append(Files.readString(file)).append('\n');
+            }
+            return all.toString();
         }
     }
 

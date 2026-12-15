@@ -11,5 +11,8 @@ public enum ExerciseType {
     STROOP,
     REVERSE_SEQUENCE,
     N_BACK,
-    AUDITORY_SEQUENCE
+    AUDITORY_SEQUENCE,
+    MEMORY_PAIRS,
+    SYMBOL_SEARCH,
+    SPEED_MATCH
 }

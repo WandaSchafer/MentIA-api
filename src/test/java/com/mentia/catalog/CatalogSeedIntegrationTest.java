@@ -41,6 +41,9 @@ class CatalogSeedIntegrationTest extends IntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    private static final java.util.Set<String> NEW_GAMES = java.util.Set.of("MEMORY_PAIRS", "SYMBOL_SEARCH",
+            "SPEED_MATCH");
+
     @Test
     void siembraLasCategoriasConSuAlcance() {
         assertThat(categories.findAll())
@@ -89,8 +92,14 @@ class CatalogSeedIntegrationTest extends IntegrationTest {
 
     @Test
     void cadaEjercicioTieneNivelesDel1Al10ConParametros() {
+        // Los juegos de E2-20 en adelante no tienen filas: sus niveles salen solo de la curva.
         for (Exercise exercise : exercises.findAll()) {
             List<ExerciseLevel> exerciseLevels = levels.findByIdExerciseIdOrderByIdLevel(exercise.getId());
+            if (NEW_GAMES.contains(exercise.getCode())) {
+                assertThat(exerciseLevels).isEmpty();
+                assertThat(curves.findById(exercise.getId())).as(exercise.getCode()).isPresent();
+                continue;
+            }
             assertThat(exerciseLevels).extracting(ExerciseLevel::getLevel)
                     .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
             assertThat(exerciseLevels).allSatisfy(level -> {

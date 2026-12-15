@@ -1898,7 +1898,11 @@ components:
 
     ExerciseType:
       type: string
-      enum: [VISUAL_RECOGNITION, SPATIAL_GRID, ODD_ONE_OUT, STROOP, REVERSE_SEQUENCE, N_BACK, AUDITORY_SEQUENCE]
+      enum: [VISUAL_RECOGNITION, SPATIAL_GRID, ODD_ONE_OUT, STROOP, REVERSE_SEQUENCE, N_BACK, AUDITORY_SEQUENCE,
+             MEMORY_PAIRS, SYMBOL_SEARCH, SPEED_MATCH]
+      description: |
+        MEMORY_PAIRS, SYMBOL_SEARCH y SPEED_MATCH se sumaron en E2-20; sus params, content y metrics estan en
+        `docs/contenido.md`.
 
     Modality:
       type: string
