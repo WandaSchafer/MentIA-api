@@ -79,6 +79,23 @@ public class AttemptService {
         return repository.findBySessionId(sessionId).stream().map(AttemptOutcome::from).toList();
     }
 
+    /**
+     * Tiempo de respuesta típico de la persona en ese juego y nivel: la mediana de sus últimos {@code lookback}
+     * intentos anteriores a esta sesión. Vacío si tiene menos de {@code minSamples}. Solo se compara con la misma
+     * persona (regla 5).
+     */
+    @Transactional(readOnly = true)
+    public Optional<Double> responseTimeBaseline(UUID userId, UUID exerciseId, int level, UUID currentSessionId,
+            int lookback, int minSamples) {
+        List<Object[]> rows = repository.responseTimeBaseline(userId, exerciseId, level, currentSessionId, lookback);
+        if (rows.isEmpty() || rows.get(0)[0] == null) {
+            return Optional.empty();
+        }
+        Object[] row = rows.get(0);
+        long count = ((Number) row[1]).longValue();
+        return count >= minSamples ? Optional.of(((Number) row[0]).doubleValue()) : Optional.empty();
+    }
+
     private Optional<Recorded> previous(UUID userId, UUID sessionId, AttemptRequest request) {
         return repository.findByUserIdAndClientAttemptId(userId, request.clientAttemptId())
                 .map(existing -> {

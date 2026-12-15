@@ -40,6 +40,13 @@ class DifficultyEngineTest {
     }
 
     @Test
+    void losJuegosSinTiempoUsanSuPropioMargen() {
+        assertThat(ENGINE.points(new Activity(1.0, 1.4, 1.5))).isEqualTo(25);
+        assertThat(ENGINE.points(new Activity(1.0, 1.6, 1.5))).isEqualTo(10);
+        assertThat(ENGINE.points(new Activity(0.5, 0.5, 1.5))).isEqualTo(-25);
+    }
+
+    @Test
     void sinLlegarAUnExtremoSeQuedaEnElNivelConElProgresoActualizado() {
         assertThat(ENGINE.next(4, 50, List.of(activity(0.0)))).isEqualTo(new Decision(4, 25, -25, Adjustment.KEEP));
         assertThat(ENGINE.next(4, 50, List.of(activity(1.0), activity(0.7)))).isEqualTo(

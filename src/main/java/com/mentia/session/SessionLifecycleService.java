@@ -25,7 +25,9 @@ import com.mentia.attempt.dto.AttemptOutcome;
 import com.mentia.catalog.CatalogService;
 import com.mentia.engine.AdaptationProperties;
 import com.mentia.engine.DifficultyEngine;
+import com.mentia.engine.ModifierPicker;
 import com.mentia.engine.StageChallengeRules;
+import com.mentia.engine.UntimedProperties;
 import com.mentia.performance.PaceService;
 import com.mentia.performance.PerformanceService;
 import com.mentia.performance.dto.CategoryOutcome;
@@ -64,13 +66,15 @@ public class SessionLifecycleService {
     private final SessionFeedbackService feedbackService;
     private final StageChallengeRules challengeRules;
     private final AuthService authService;
+    private final UntimedProperties untimed;
 
     public SessionLifecycleService(SessionRepository repository, ObjectProvider<SessionRewardsQuery> rewardsQuery,
             SessionService sessionService, AttemptService attemptService,
             PerformanceService performanceService, CatalogService catalogService, DifficultyEngine difficultyEngine,
             AdaptationProperties adaptation, ApplicationEventPublisher events, ObjectMapper objectMapper, Clock clock,
             PaceService paceService, SessionFeedbackService feedbackService, StageChallengeRules challengeRules,
-            AuthService authService) {
+            AuthService authService, UntimedProperties untimed) {
+        this.untimed = untimed;
         this.challengeRules = challengeRules;
         this.authService = authService;
         this.feedbackService = feedbackService;
@@ -132,7 +136,8 @@ public class SessionLifecycleService {
             pace = Map.of();
         } else {
             Map<UUID, PerformanceSnapshot> current = performanceService.current(userId);
-            Map<UUID, DifficultyEngine.Decision> decisions = adaptLevels(levelBefore, current, byCategory, timeRatios);
+            Map<UUID, DifficultyEngine.Decision> decisions = adaptLevels(levelBefore, current, byCategory, timeRatios,
+                    untimedRatios(userId, session, byCategory));
             boolean supervised = authService.isSupervised(userId);
             decisions.replaceAll((category, decision) -> {
                 int before = levelBefore.get(category);
@@ -252,13 +257,19 @@ public class SessionLifecycleService {
      */
     private Map<UUID, DifficultyEngine.Decision> adaptLevels(Map<UUID, Integer> levelBefore,
             Map<UUID, PerformanceSnapshot> current, Map<UUID, List<AttemptOutcome>> byCategory,
-            Map<UUID, List<Double>> timeRatios) {
+            Map<UUID, List<Double>> timeRatios, Map<UUID, List<Double>> untimedRatios) {
         Map<UUID, DifficultyEngine.Decision> decisions = new LinkedHashMap<>();
         byCategory.forEach((categoryId, list) -> {
             List<Double> ratios = timeRatios.get(categoryId);
+            List<Double> personal = untimedRatios.get(categoryId);
             List<DifficultyEngine.Activity> activities = new ArrayList<>();
             for (int i = 0; i < list.size(); i++) {
-                activities.add(new DifficultyEngine.Activity(list.get(i).accuracy(), ratios.get(i)));
+                double accuracy = list.get(i).accuracy();
+                if (ratios.get(i) == null && personal.get(i) != null) {
+                    activities.add(new DifficultyEngine.Activity(accuracy, personal.get(i), untimed.tolerance()));
+                } else {
+                    activities.add(new DifficultyEngine.Activity(accuracy, ratios.get(i)));
+                }
             }
             PerformanceSnapshot snapshot = current.get(categoryId);
             // Si la sesión se jugó en otro nivel que el del área (propuesta del agente, E2-07), arranca de cero en
@@ -288,6 +299,40 @@ public class SessionLifecycleService {
             for (AttemptOutcome o : list) {
                 Integer target = targetByItem.get(o.sessionItemId());
                 values.add(target != null ? (double) o.responseTimeMs() / target : null);
+            }
+            ratios.put(category, values);
+        });
+        return ratios;
+    }
+
+    /**
+     * Juegos sin tiempo para responder (E2-19): por categoría, el cociente tiempo de respuesta / tiempo típico de la
+     * misma persona en ese juego y nivel, en el mismo orden que los intentos. Null si el ítem tiene tiempo objetivo o
+     * contrarreloj, o si la persona todavía no tiene un tiempo típico. Lo usa solo el motor: el ritmo (E2-05) sigue
+     * saliendo de los juegos con tiempo objetivo.
+     */
+    private Map<UUID, List<Double>> untimedRatios(UUID userId, TrainingSession session,
+            Map<UUID, List<AttemptOutcome>> byCategory) {
+        Map<UUID, Double> baselineByItem = new HashMap<>();
+        if (untimed.enabled()) {
+            session.getItems().forEach(item -> {
+                boolean timed = item.getTargetResponseMs() != null && item.getTargetResponseMs() > 0;
+                boolean countdown = item.getParams() != null
+                        && item.getParams().containsKey(ModifierPicker.ROUND_LIMIT_PARAM);
+                if (!timed && !countdown) {
+                    attemptService.responseTimeBaseline(userId, item.getExerciseId(), item.getDifficultyLevel(),
+                            session.getId(), untimed.lookback(), untimed.minSamples())
+                            .filter(baseline -> baseline > 0)
+                            .ifPresent(baseline -> baselineByItem.put(item.getId(), baseline));
+                }
+            });
+        }
+        Map<UUID, List<Double>> ratios = new LinkedHashMap<>();
+        byCategory.forEach((category, list) -> {
+            List<Double> values = new ArrayList<>();
+            for (AttemptOutcome o : list) {
+                Double baseline = baselineByItem.get(o.sessionItemId());
+                values.add(baseline != null ? o.responseTimeMs() / baseline : null);
             }
             ratios.put(category, values);
         });
