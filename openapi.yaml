@@ -2030,6 +2030,9 @@ components:
         responseTimeMs:
           type: integer
           minimum: 0
+          description: |
+            Tiempo activo de la fase de respuesta, sin pausas. En los juegos sin tiempo para responder (E2-19) el motor
+            lo compara con el tiempo tipico de la misma persona en ese juego y nivel, con margen.
         metrics:
           type: object
           additionalProperties: true

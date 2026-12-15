@@ -243,6 +243,13 @@ mentia:
     accuracy-up: 0.85                # suma si la precisión es >= esto...
     response-time-tolerance: 1.25    # ...con todos los puntos si el tiempo <= tiempo objetivo × tolerancia
     accuracy-down: 0.60              # resta si la precisión es < esto
+    # Juegos sin tiempo para responder (E2-19): el tiempo se compara con el típico de la misma persona en ese juego y
+    # nivel, con más margen. Si tarda más que eso, una respuesta precisa suma points-up-slow en vez de points-up.
+    untimed:
+      enabled: true
+      tolerance: 1.5               # hasta un 50% más que su tiempo típico cuenta como a tiempo
+      lookback: 20                 # intentos anteriores que se miran
+      min-samples: 3               # con menos intentos no cuenta el tiempo, solo la precisión
     level-progress:
       start: 50                      # progreso al entrar a un nivel
       points-up: 25                  # actividad con precisión alta y a tiempo

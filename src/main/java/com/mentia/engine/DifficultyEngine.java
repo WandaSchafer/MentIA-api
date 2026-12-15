@@ -51,7 +51,8 @@ public class DifficultyEngine {
     public int points(Activity activity) {
         AdaptationProperties.LevelProgress values = adaptation.levelProgress();
         if (activity.accuracy() >= adaptation.accuracyUp()) {
-            boolean slow = activity.timeRatio() != null && activity.timeRatio() > adaptation.responseTimeTolerance();
+            double tolerance = activity.tolerance() != null ? activity.tolerance() : adaptation.responseTimeTolerance();
+            boolean slow = activity.timeRatio() != null && activity.timeRatio() > tolerance;
             return slow ? values.pointsUpSlow() : values.pointsUp();
         }
         return activity.accuracy() < adaptation.accuracyDown() ? -values.pointsDown() : 0;
@@ -59,9 +60,15 @@ public class DifficultyEngine {
 
     /**
      * @param accuracy  precisión de la actividad (0 a 1)
-     * @param timeRatio tiempo de respuesta sobre el tiempo objetivo, o null si el ejercicio no lo define
+     * @param timeRatio tiempo de respuesta sobre el tiempo de referencia, o null si no hay referencia
+     * @param tolerance hasta qué cociente cuenta como a tiempo; null usa {@code response-time-tolerance}. Los juegos
+     *                  sin tiempo para responder usan {@code mentia.engine.untimed.tolerance} (E2-19)
      */
-    public record Activity(double accuracy, Double timeRatio) {
+    public record Activity(double accuracy, Double timeRatio, Double tolerance) {
+
+        public Activity(double accuracy, Double timeRatio) {
+            this(accuracy, timeRatio, null);
+        }
     }
 
     /** Nivel y progreso con los que sigue la categoría, y los puntos que sumó la sesión. */
