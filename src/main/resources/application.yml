@@ -223,6 +223,7 @@ mentia:
       trial-period: 1d             # modo prueba: el primer día se guardan las propuestas pero arma el motor
       max-age: 24h                 # una propuesta más vieja no se usa
       max-reason-chars: 140
+      ai-max-tokens: 600           # salida de la llamada que pide la propuesta (~400 tokens esperados)
       profiles:
         common:
           max-level-step: 1        # hasta 1 nivel arriba o abajo por área y por sesión

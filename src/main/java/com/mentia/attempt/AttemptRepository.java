@@ -30,4 +30,19 @@ public interface AttemptRepository extends JpaRepository<Attempt, UUID> {
                   ORDER BY created_at DESC LIMIT :limit) t""", nativeQuery = true)
     List<Object[]> responseTimeBaseline(@Param("userId") UUID userId, @Param("exerciseId") UUID exerciseId,
             @Param("level") int level, @Param("sessionId") UUID sessionId, @Param("limit") int limit);
+
+    /**
+     * Por juego, en esas sesiones: {@code [exerciseId, intentos, precisión promedio, tiempo promedio, sustituciones,
+     * omisiones, inserciones, transposiciones]} (E2-07: resumen para el agente).
+     */
+    @Query(value = """
+            SELECT a.exercise_id, count(*), avg(a.accuracy), avg(a.response_time_ms),
+                   sum(coalesce((a.metrics ->> 'substitutions')::int, 0)),
+                   sum(coalesce((a.metrics ->> 'omissions')::int, 0)),
+                   sum(coalesce((a.metrics ->> 'insertions')::int, 0)),
+                   sum(coalesce((a.metrics ->> 'transpositions')::int, 0))
+            FROM attempts a
+            WHERE a.user_id = :userId AND a.session_id IN (:sessionIds)
+            GROUP BY a.exercise_id""", nativeQuery = true)
+    List<Object[]> gameStats(@Param("userId") UUID userId, @Param("sessionIds") List<UUID> sessionIds);
 }

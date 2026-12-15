@@ -20,6 +20,7 @@ import jakarta.validation.constraints.NotNull;
  *                    propuestas pero las sesiones las sigue armando el motor
  * @param maxAge      una propuesta más vieja que esto ya no se usa
  * @param maxReasonChars largo máximo del motivo del agente
+ * @param aiMaxTokens    tokens de salida máximos de la llamada que pide la propuesta (parte 2)
  */
 @Validated
 @ConfigurationProperties(prefix = "mentia.engine.agent")
@@ -28,6 +29,7 @@ public record AgentProperties(
         @NotNull Duration trialPeriod,
         @NotNull Duration maxAge,
         @Min(20) int maxReasonChars,
+        @Min(100) int aiMaxTokens,
         @Valid @NotNull Profiles profiles) {
 
     public Profile profile(boolean supervised) {
