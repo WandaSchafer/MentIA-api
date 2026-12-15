@@ -2,7 +2,10 @@ package com.mentia.attempt;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -94,6 +97,35 @@ public class AttemptService {
         Object[] row = rows.get(0);
         long count = ((Number) row[1]).longValue();
         return count >= minSamples ? Optional.of(((Number) row[0]).doubleValue()) : Optional.empty();
+    }
+
+    /**
+     * Cómo le fue a la persona en cada juego en esas sesiones (E2-07). Los errores son los totales del puntaje parcial
+     * (E2-12); solo los juegos de secuencia los informan.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, GameStats> gameStats(UUID userId, List<UUID> sessionIds) {
+        Map<UUID, GameStats> stats = new HashMap<>();
+        if (sessionIds.isEmpty()) {
+            return stats;
+        }
+        for (Object[] row : repository.gameStats(userId, sessionIds)) {
+            Map<String, Integer> errors = new LinkedHashMap<>();
+            String[] names = { "substitutions", "omissions", "insertions", "transpositions" };
+            for (int i = 0; i < names.length; i++) {
+                int value = ((Number) row[4 + i]).intValue();
+                if (value > 0) {
+                    errors.put(names[i], value);
+                }
+            }
+            stats.put((UUID) row[0], new GameStats(((Number) row[1]).intValue(), ((Number) row[2]).doubleValue(),
+                    (int) Math.round(((Number) row[3]).doubleValue()), errors));
+        }
+        return stats;
+    }
+
+    /** Intentos, precisión y tiempo promedio, y errores por tipo de un juego en un grupo de sesiones. */
+    public record GameStats(int attempts, double avgAccuracy, int avgResponseMs, Map<String, Integer> errors) {
     }
 
     private Optional<Recorded> previous(UUID userId, UUID sessionId, AttemptRequest request) {

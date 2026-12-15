@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class ProposalValidatorTest {
 
     private static final AgentProperties AGENT = new AgentProperties(true, Duration.ofDays(1), Duration.ofHours(24),
-            140, new AgentProperties.Profiles(
+            140, 600, new AgentProperties.Profiles(
                     new AgentProperties.Profile(1, 0, 0, 0.2, 0.5, 99),
                     new AgentProperties.Profile(1, 2, 2, 0.1, 1.0, 1)));
     private static final AdaptationProperties ADAPTATION = new AdaptationProperties(0.85, 0.60, 1.25,

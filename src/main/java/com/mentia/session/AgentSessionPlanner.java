@@ -209,8 +209,7 @@ class AgentSessionPlanner {
     }
 
     /** Precisión de cada área en las últimas sesiones de entrenamiento en que se jugó, de la más reciente a la más vieja. */
-    @SuppressWarnings("unchecked")
-    private Map<String, List<Double>> recentAccuracies(UUID userId) {
+    Map<String, List<Double>> recentAccuracies(UUID userId) {
         Map<String, List<Double>> byArea = new HashMap<>();
         List<TrainingSession> sessions = repository.findByUserIdAndTypeAndStatusOrderByFinishedAtDesc(userId,
                 SessionType.TRAINING, SessionStatus.COMPLETED, PageRequest.of(0, HISTORY_SESSIONS));
