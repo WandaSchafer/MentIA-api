@@ -104,7 +104,8 @@ public class UnlockService implements PlayableExercisesQuery {
                 UnlockRule rule = byExercise.get(exercise.id());
                 UserUnlock unlock = unlocked.get(exercise.id());
                 boolean isUnlocked = rule == null || unlock != null;
-                games.add(new UnlocksResponse.Game(exercise.code(), exercise.name(), isUnlocked,
+                games.add(new UnlocksResponse.Game(exercise.code(), exercise.type(), exercise.name(),
+                        exercise.instructions(), isUnlocked,
                         rule != null ? rule.getMinLevel() : null, unlock != null ? unlock.getSource() : null,
                         unlock != null ? unlock.getUnlockedAt() : null,
                         !isUnlocked && !trialSessions.hasCompletedTrial(userId, exercise.id())));

@@ -109,6 +109,34 @@ public class SessionGenerationService {
      */
     @Transactional
     public Generated create(UUID userId, Integer durationMinutes, String category) {
+        return generate(userId, durationMinutes, category, null);
+    }
+
+    /**
+     * Sesión de entrenamiento con un solo juego, elegido desde la biblioteca (E2-21): hasta {@code max-per-exercise}
+     * rondas, en el nivel de su área y con su ritmo. Suma XP, nivel y racha como cualquier sesión.
+     *
+     * @throws ApiException 404 {@code GAME_NOT_FOUND} si el juego no existe o no está activo; 409 {@code GAME_LOCKED}
+     *                      si está bloqueado o es de color y la persona los ocultó
+     */
+    @Transactional
+    public Generated createForGame(UUID userId, Integer durationMinutes, String exerciseCode) {
+        ExerciseDefinition exercise = catalogService.activeMvpCategories().stream()
+                .flatMap(c -> catalogService.activeExercises(c.code()).stream())
+                .filter(e -> e.code().equals(exerciseCode))
+                .findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.GAME_NOT_FOUND,
+                        "No encontramos ese juego."));
+        PlayableExercisesQuery playableSource = playableQuery.getIfAvailable();
+        boolean locked = playableSource != null && !playableSource.playableExercises(userId).contains(exercise.id());
+        if (locked || (exercise.colorDependent() && profileService.colorPreferences(userId).hideColorGames())) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.GAME_LOCKED,
+                    "Ese juego todavía está bloqueado. Podés probarlo una vez desde la biblioteca.");
+        }
+        return generate(userId, durationMinutes, exercise.categoryCode(), exercise.code());
+    }
+
+    private Generated generate(UUID userId, Integer durationMinutes, String category, String exerciseCode) {
         if (category != null && catalogService.activeMvpCategories().stream()
                 .noneMatch(c -> c.code().equals(category))) {
             throw new FieldValidationException("category", "Categoría desconocida: " + category);
@@ -119,7 +147,10 @@ public class SessionGenerationService {
         }
         Optional<SessionResponse> open = sessionService.resumable(userId, SessionType.TRAINING);
         if (open.isPresent()) {
-            if (category == null || open.get().items().stream().allMatch(i -> i.category().equals(category))) {
+            boolean fits = exerciseCode != null
+                    ? open.get().items().stream().allMatch(i -> i.exerciseCode().equals(exerciseCode))
+                    : category == null || open.get().items().stream().allMatch(i -> i.category().equals(category));
+            if (fits) {
                 return new Generated(open.get(), false);
             }
             sessionService.abandonOpen(userId, SessionType.TRAINING);
@@ -159,6 +190,10 @@ public class SessionGenerationService {
             codeByCategory.put(ref.id(), ref.code());
             List<ExerciseOption> exercises = new ArrayList<>();
             for (ExerciseDefinition exercise : catalogService.activeExercises(ref.code())) {
+                // Un solo juego si se eligió desde la biblioteca (E2-21).
+                if (exerciseCode != null && !exercise.code().equals(exerciseCode)) {
+                    continue;
+                }
                 // Solo juegos desbloqueados (E2-06).
                 if (playable != null && !playable.contains(exercise.id())) {
                     continue;
@@ -183,7 +218,9 @@ public class SessionGenerationService {
         }
 
         // Primero la propuesta del agente, si hay y pasa la revisión. Con desafío de etapa arma el motor.
-        AgentSessionPlanner.Decision agentDecision = challengeCategory != null ? AgentSessionPlanner.Decision.none()
+        // Con un juego elegido desde la biblioteca, también: la propuesta queda para la próxima.
+        AgentSessionPlanner.Decision agentDecision = challengeCategory != null || exerciseCode != null
+                ? AgentSessionPlanner.Decision.none()
                 : agentPlanner.plan(new AgentSessionPlanner.Inputs(userId, supervised, minutes * 60, performance, pace,
                         categoryIdByCode, allowedGames, colors.paletteCode()));
         List<PlannedItem> items = new ArrayList<>();

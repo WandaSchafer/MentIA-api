@@ -42,7 +42,10 @@ public class SessionController {
             @Valid @RequestBody(required = false) CreateSessionRequest request) {
         Integer minutes = request != null ? request.durationMinutes() : null;
         String category = request != null ? request.category() : null;
-        SessionGenerationService.Generated generated = generationService.create(user.userId(), minutes, category);
+        String exerciseCode = request != null ? request.exerciseCode() : null;
+        SessionGenerationService.Generated generated = exerciseCode != null
+                ? generationService.createForGame(user.userId(), minutes, exerciseCode)
+                : generationService.create(user.userId(), minutes, category);
         return ResponseEntity.status(generated.created() ? HttpStatus.CREATED : HttpStatus.OK).body(generated.session());
     }
 
