@@ -12,7 +12,8 @@ info:
     - Codigos de error usados: VALIDATION_ERROR, USERNAME_TAKEN, INVALID_CREDENTIALS, INVALID_RECOVERY,
       UNAUTHORIZED, FORBIDDEN, ASSESSMENT_REQUIRED, SESSION_NOT_FOUND, SESSION_STATE_INVALID, ITEM_NOT_IN_SESSION,
       ATTEMPT_CONFLICT, PROFILE_NOT_AVAILABLE, INVALID_INVITE, SUPERVISION_LIMIT, LINK_EXISTS, LINK_NOT_FOUND,
-      GAME_NOT_FOUND, GAME_ALREADY_UNLOCKED, TRIAL_USED, GROUP_NOT_FOUND, GROUP_FULL, GROUP_LIMIT, ALREADY_IN_GROUP.
+      GAME_NOT_FOUND, GAME_ALREADY_UNLOCKED, TRIAL_USED, GROUP_NOT_FOUND, GROUP_FULL, GROUP_LIMIT, ALREADY_IN_GROUP,
+      GAME_LOCKED.
     - Los endpoints marcados "solo ADMIN" requieren ese rol; con rol USER responden 403 FORBIDDEN.
     - Perfiles (E2-02): el JWT lleva el perfil activo (`USER`, `SUPERVISED`, `SUPERVISOR` o `ADMIN`). Los endpoints
       de entrenamiento (todo salvo `/auth/**` y `/admin/**`) responden 403 FORBIDDEN con el perfil `SUPERVISOR`:
@@ -555,7 +556,9 @@ paths:
         Requiere evaluacion inicial completada (409 ASSESSMENT_REQUIRED). Si hay una sesion de
         entrenamiento GENERATED o IN_PROGRESS no vencida, la devuelve con 200; si se pide una `category`
         y la abierta tiene ejercicios de otras categorias, la abierta se abandona y se genera una nueva (201).
-        Una `category` desconocida responde 400 VALIDATION_ERROR.
+        Una `category` desconocida responde 400 VALIDATION_ERROR. Con `exerciseCode` (E2-21, biblioteca), la sesion
+        trae solo ese juego: 404 GAME_NOT_FOUND si no existe o no esta activo, 409 GAME_LOCKED si esta bloqueado o
+        es un juego de color y la persona los oculto.
       requestBody:
         required: false
         content:
@@ -579,6 +582,8 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
     get:
@@ -1912,7 +1917,14 @@ components:
           type: string
           description: |
             Codigo de una categoria activa del MVP. Si se indica, la sesion solo trae ejercicios de esa
-            categoria. Si se omite, se usan todas.
+            categoria. Si se omite, se usan todas. Se ignora si viene `exerciseCode`.
+        exerciseCode:
+          type: string
+          description: |
+            Jugar un juego puntual desde la biblioteca (E2-21). La sesion trae solo ese juego (hasta
+            `max-per-exercise` rondas, con otro contenido cada una), en el nivel de su area y con su ritmo, y suma
+            XP, nivel y racha como cualquier sesion. Tiene que estar desbloqueado; para uno bloqueado esta
+            `POST /unlocks/{code}/trial`.
 
     SessionItem:
       type: object
@@ -2224,12 +2236,17 @@ components:
 
     UnlockGame:
       type: object
-      required: [exerciseCode, name, unlocked, trialAvailable]
+      required: [exerciseCode, exerciseType, name, description, unlocked, trialAvailable]
       properties:
         exerciseCode:
           type: string
+        exerciseType:
+          $ref: '#/components/schemas/ExerciseType'
         name:
           type: string
+        description:
+          type: string
+          description: Consigna corta del juego, la misma que trae el item de la sesion (E2-21).
         unlocked:
           type: boolean
         unlockLevel:

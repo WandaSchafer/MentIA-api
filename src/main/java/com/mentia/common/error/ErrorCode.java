@@ -29,5 +29,6 @@ public enum ErrorCode {
     GROUP_FULL,
     GROUP_LIMIT,
     ALREADY_IN_GROUP,
+    GAME_LOCKED,
     INTERNAL_ERROR
 }
