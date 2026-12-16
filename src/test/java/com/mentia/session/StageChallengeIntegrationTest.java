@@ -39,11 +39,13 @@ class StageChallengeIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void pasarElDesafioCambiaDeEtapaYDaLaInsignia() throws Exception {
+    void pasarElDesafioCambiaDeEtapaYDaLaInsigniaCuandoPasanTodosLosJuegos() throws Exception {
         ApiClient.User user = api.skipAssessment(api.newUser());
         setLevel(user, 10, 100);
+        setGame(user, "ODD_ONE_OUT", 10, 100);
+        setGame(user, "STROOP", 11, 40);
 
-        JsonNode session = createSession(user);
+        JsonNode session = createGameSession(user, "ODD_ONE_OUT");
         for (JsonNode item : session.get("items")) {
             assertThat(item.get("difficultyLevel").asInt()).isEqualTo(11);
             assertThat(item.at("/params/stageChallenge/stage").asInt()).isEqualTo(1);
@@ -52,6 +54,10 @@ class StageChallengeIntegrationTest extends IntegrationTest {
         assertThat(rationaleCodes(session)).contains("STAGE_CHALLENGE");
 
         JsonNode result = play(user, session, 1.0);
+        JsonNode game = game(result, "ODD_ONE_OUT");
+        assertThat(game.get("difficultyLevelBefore").asInt()).isEqualTo(10);
+        assertThat(game.get("difficultyLevelAfter").asInt()).isEqualTo(11);
+        assertThat(game.at("/stageChallenge/passed").asBoolean()).isTrue();
         JsonNode area = category(result, AREA);
         assertThat(area.get("difficultyLevelBefore").asInt()).isEqualTo(10);
         assertThat(area.get("difficultyLevelAfter").asInt()).isEqualTo(11);
@@ -67,11 +73,32 @@ class StageChallengeIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void siPasaUnJuegoYElOtroNoElAreaSigueEnLaEtapa() throws Exception {
+        ApiClient.User user = api.skipAssessment(api.newUser());
+        setLevel(user, 10, 100);
+        setGame(user, "ODD_ONE_OUT", 10, 100);
+        setGame(user, "STROOP", 10, 60);
+
+        JsonNode result = play(user, createGameSession(user, "ODD_ONE_OUT"), 1.0);
+        assertThat(game(result, "ODD_ONE_OUT").get("difficultyLevelAfter").asInt()).isEqualTo(11);
+        JsonNode area = category(result, AREA);
+        assertThat(area.get("difficultyLevelAfter").asInt()).isEqualTo(10);
+        assertThat(area.get("levelProgressAfter").asInt()).isEqualTo(60);
+        assertThat(profileArea(user).get("stageBadges")).isEmpty();
+    }
+
+    @Test
     void siNoLoPasaSigueEnElMismoNivelYLoReintenta() throws Exception {
         ApiClient.User user = api.skipAssessment(api.newUser());
         setLevel(user, 10, 100);
+        setGame(user, "ODD_ONE_OUT", 10, 100);
+        setGame(user, "STROOP", 10, 100);
 
-        JsonNode area = category(playSession(user, 0.3), AREA);
+        JsonNode result = play(user, createGameSession(user, "ODD_ONE_OUT"), 0.3);
+        JsonNode game = game(result, "ODD_ONE_OUT");
+        assertThat(game.get("difficultyLevelAfter").asInt()).isEqualTo(10);
+        assertThat(game.get("levelProgressAfter").asInt()).isEqualTo(75);
+        JsonNode area = category(result, AREA);
         assertThat(area.get("difficultyLevelAfter").asInt()).isEqualTo(10);
         assertThat(area.get("levelProgressAfter").asInt()).isEqualTo(75);
         assertThat(area.at("/stageChallenge/passed").asBoolean()).isFalse();
@@ -99,6 +126,20 @@ class StageChallengeIntegrationTest extends IntegrationTest {
         jdbc.update("""
                 UPDATE performance_profiles SET level = ?, level_progress = ? WHERE user_id = ?
                 AND category_id = (SELECT id FROM categories WHERE code = ?)""", level, progress, user.id(), AREA);
+    }
+
+    private void setGame(ApiClient.User user, String code, int level, int progress) {
+        jdbc.update("""
+                INSERT INTO game_levels (user_id, exercise_id, category_id, level, level_progress, plays, updated_at)
+                SELECT ?, id, category_id, ?, ?, 3, now() FROM exercises WHERE code = ?""",
+                user.id(), level, progress, code);
+    }
+
+    private JsonNode createGameSession(ApiClient.User user, String code) throws Exception {
+        return api.json(api.perform(user, post("/api/v1/sessions").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"durationMinutes\": 5, \"exerciseCode\": \"" + code + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(matchesContract()));
     }
 
     private JsonNode createSession(ApiClient.User user) throws Exception {
@@ -138,6 +179,15 @@ class StageChallengeIntegrationTest extends IntegrationTest {
             }
         }
         throw new AssertionError("Sin el área " + code);
+    }
+
+    private static JsonNode game(JsonNode result, String code) {
+        for (JsonNode game : result.get("games")) {
+            if (game.get("exerciseCode").asText().equals(code)) {
+                return game;
+            }
+        }
+        throw new AssertionError("Sin el juego " + code);
     }
 
     private static java.util.List<String> rationaleCodes(JsonNode session) {

@@ -64,7 +64,7 @@ class AgentSessionIntegrationTest extends IntegrationTest {
                 .isEqualTo(UUID.fromString(session.get("id").asText()));
         assertThat(pace(user, "MEMORIA_VISUAL")).isEqualTo(1.1);
 
-        // Al cerrarla, el área sigue desde el nivel jugado, con el progreso de entrada.
+        // Al cerrarla, el juego sigue desde el nivel jugado, con el progreso de entrada (E2-22: nivel por juego).
         String sessionId = session.get("id").asText();
         api.perform(user, post("/api/v1/sessions/{id}/start", sessionId)).andExpect(status().isOk());
         for (JsonNode item : session.get("items")) {
@@ -74,11 +74,18 @@ class AgentSessionIntegrationTest extends IntegrationTest {
         JsonNode result = api.json(api.perform(user, post("/api/v1/sessions/{id}/complete", sessionId))
                 .andExpect(status().isOk())
                 .andExpect(matchesContract()));
+        for (JsonNode game : result.get("games")) {
+            if (game.get("exerciseCode").asText().equals("STROOP")) {
+                assertThat(game.get("difficultyLevelBefore").asInt()).isEqualTo(6);
+                assertThat(game.get("levelProgressBefore").isNull()).isTrue();
+                assertThat(game.get("difficultyLevelAfter").asInt()).isEqualTo(6);
+                assertThat(game.get("levelProgressAfter").asInt()).isEqualTo(50);
+            }
+        }
         for (JsonNode category : result.get("categories")) {
             if (category.get("category").asText().equals("ATENCION")) {
-                assertThat(category.get("difficultyLevelBefore").asInt()).isEqualTo(6);
+                assertThat(category.get("difficultyLevelBefore").asInt()).isEqualTo(5);
                 assertThat(category.get("difficultyLevelAfter").asInt()).isEqualTo(6);
-                assertThat(category.get("levelProgressAfter").asInt()).isEqualTo(50);
             }
         }
     }

@@ -37,6 +37,7 @@ import com.mentia.engine.SessionPlanner.ExerciseOption;
 import com.mentia.engine.StageChallengeRules;
 import com.mentia.performance.PaceService;
 import com.mentia.performance.PerformanceService;
+import com.mentia.performance.dto.GameLevel;
 import com.mentia.performance.dto.PerformanceSnapshot;
 import com.mentia.profile.ProfileService;
 import com.mentia.profile.dto.ColorPreferences;
@@ -47,7 +48,7 @@ import com.mentia.session.dto.SessionResponse;
 
 /**
  * Generación de sesiones de entrenamiento (BACK-09): llena el tiempo pedido con ejercicios de las categorías
- * del MVP (o de una sola, si se pide), priorizando las de menor desempeño, al nivel actual del usuario en cada una y con rotación de
+ * del MVP (o de una sola, si se pide), priorizando las de menor desempeño, al nivel real de cada juego (E2-22) y con rotación de
  * ejercicios y variantes. Solo usa juegos desbloqueados (E2-06), aplica el ritmo de cada área (E2-05) y respeta las preferencias de colores
  * (E2-13).
  */
@@ -114,7 +115,7 @@ public class SessionGenerationService {
 
     /**
      * Sesión de entrenamiento con un solo juego, elegido desde la biblioteca (E2-21): hasta {@code max-per-exercise}
-     * rondas, en el nivel de su área y con su ritmo. Suma XP, nivel y racha como cualquier sesión.
+     * rondas, en su nivel y con el ritmo de su área. Suma XP, nivel y racha como cualquier sesión.
      *
      * @throws ApiException 404 {@code GAME_NOT_FOUND} si el juego no existe o no está activo; 409 {@code GAME_LOCKED}
      *                      si está bloqueado o es de color y la persona los ocultó
@@ -162,13 +163,14 @@ public class SessionGenerationService {
         ColorPreferences colors = profileService.colorPreferences(userId);
         PlayableExercisesQuery playableSource = playableQuery.getIfAvailable();
         Set<UUID> playable = playableSource != null ? playableSource.playableExercises(userId) : null;
-        Map<UUID, Integer> levelByCategory = new HashMap<>();
+        Map<UUID, GameLevel> known = performanceService.gameLevels(userId);
+        Map<UUID, Integer> gameLevel = new HashMap<>();
         Map<UUID, LevelDefinition> levelByExercise = new HashMap<>();
         Map<UUID, String> codeByCategory = new HashMap<>();
         List<CategoryOption> options = new ArrayList<>();
         boolean supervised = authService.isSupervised(userId);
-        // Desafío de etapa (E2-11): como mucho un área por sesión, nunca para el supervisado.
-        UUID challengeCategory = null;
+        // Desafío de etapa (E2-11): como mucho un juego por sesión, nunca para el supervisado.
+        UUID challengeGame = null;
         // Para la propuesta del agente (E2-07): todas las áreas y los juegos que se pueden jugar hoy.
         Map<String, UUID> categoryIdByCode = new LinkedHashMap<>();
         Map<String, ExerciseDefinition> allowedGames = new LinkedHashMap<>();
@@ -179,14 +181,7 @@ public class SessionGenerationService {
                 continue;
             }
             PerformanceSnapshot snapshot = performance.get(ref.id());
-            int level = snapshot != null ? snapshot.level() : engine.initialLevel();
-            if (challengeCategory == null && !supervised && snapshot != null
-                    && challengeRules.ready(snapshot.level(), snapshot.levelProgress())) {
-                // Los juegos del área se juegan un nivel más arriba: el primero de la etapa siguiente.
-                challengeCategory = ref.id();
-                level = level + 1;
-            }
-            levelByCategory.put(ref.id(), level);
+            int areaLevel = snapshot != null ? snapshot.level() : engine.initialLevel();
             codeByCategory.put(ref.id(), ref.code());
             List<ExerciseOption> exercises = new ArrayList<>();
             for (ExerciseDefinition exercise : catalogService.activeExercises(ref.code())) {
@@ -202,6 +197,16 @@ public class SessionGenerationService {
                 if (colors.hideColorGames() && exercise.colorDependent()) {
                     continue;
                 }
+                // Nivel real del juego (E2-22); un juego que todavía no se jugó arranca en el nivel del área.
+                GameLevel game = known.get(exercise.id());
+                int level = game != null ? game.level() : areaLevel;
+                if (challengeGame == null && !supervised && game != null
+                        && challengeRules.ready(game.level(), game.levelProgress())) {
+                    // El juego se juega un nivel más arriba: el primero de la etapa siguiente.
+                    challengeGame = exercise.id();
+                    level = level + 1;
+                }
+                gameLevel.put(exercise.id(), level);
                 // El ritmo escala los tiempos del nivel sin cambiar su dificultad (E2-05).
                 LevelDefinition definition = PaceScaler.apply(catalogService.level(exercise.id(), level),
                         paceService.multiplier(pace, ref.id()));
@@ -219,10 +224,10 @@ public class SessionGenerationService {
 
         // Primero la propuesta del agente, si hay y pasa la revisión. Con desafío de etapa arma el motor.
         // Con un juego elegido desde la biblioteca, también: la propuesta queda para la próxima.
-        AgentSessionPlanner.Decision agentDecision = challengeCategory != null || exerciseCode != null
+        AgentSessionPlanner.Decision agentDecision = challengeGame != null || exerciseCode != null
                 ? AgentSessionPlanner.Decision.none()
                 : agentPlanner.plan(new AgentSessionPlanner.Inputs(userId, supervised, minutes * 60, performance, pace,
-                        categoryIdByCode, allowedGames, colors.paletteCode()));
+                        categoryIdByCode, allowedGames, gameLevel, colors.paletteCode()));
         List<PlannedItem> items = new ArrayList<>();
         Map<String, Integer> itemsByCategory = new LinkedHashMap<>();
         if (agentDecision.used()) {
@@ -236,7 +241,7 @@ public class SessionGenerationService {
                 : planner.plan(minutes * 60, options, historyService.recentUsage(userId, rotation.lookbackSessions())
                         .exercisesSessionsAgo());
         for (Choice choice : choices) {
-            int level = levelByCategory.get(choice.categoryId());
+            int level = gameLevel.get(choice.exerciseId());
             LevelDefinition definition = levelByExercise.get(choice.exerciseId());
             UUID variantId = variantSelector.pick(userId, choice.exerciseId(), level, colors.paletteCode()).id();
             items.add(new PlannedItem(choice.exerciseId(), variantId, choice.categoryId(), level, random.nextLong(),
@@ -245,11 +250,13 @@ public class SessionGenerationService {
         }
 
         Integer challengeStage = null;
-        if (challengeCategory != null) {
-            challengeStage = engine.stage(levelByCategory.get(challengeCategory) - 1);
+        UUID challengeCategory = null;
+        if (challengeGame != null) {
+            challengeStage = engine.stage(gameLevel.get(challengeGame) - 1);
             for (int i = 0; i < items.size(); i++) {
                 PlannedItem item = items.get(i);
-                if (item.categoryId().equals(challengeCategory)) {
+                if (item.exerciseId().equals(challengeGame)) {
+                    challengeCategory = item.categoryId();
                     Map<String, Object> params = new LinkedHashMap<>(item.params());
                     params.put(StageChallengeRules.CHALLENGE_PARAM, Map.of("stage", challengeStage));
                     items.set(i, new PlannedItem(item.exerciseId(), item.variantId(), item.categoryId(),
@@ -257,7 +264,7 @@ public class SessionGenerationService {
                             item.targetResponseMs()));
                 }
             }
-            if (!itemsByCategory.containsKey(codeByCategory.get(challengeCategory))) {
+            if (challengeCategory == null) {
                 challengeStage = null;
             }
         }
@@ -277,7 +284,7 @@ public class SessionGenerationService {
                 codeByCategory), namesByCode(), lastAdaptations(userId));
         if (challengeStage != null) {
             RationaleBuilder.addStageChallenge(rationale, codeByCategory.get(challengeCategory),
-                    namesByCode().get(codeByCategory.get(challengeCategory)));
+                    catalogService.exercise(challengeGame).name());
         }
         if (agentDecision.used()) {
             RationaleBuilder.addAgent(rationale, agentDecision.reason());

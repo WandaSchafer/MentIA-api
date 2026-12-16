@@ -2206,14 +2206,61 @@ components:
           nullable: true
           required: [stage, passed]
           description: >-
-            Resultado del desafio de etapa del area (E2-11), o null si la sesion no lo traia. Si `passed`, el area
-            paso al primer nivel de la etapa siguiente y gano la insignia de `stage`; si no, sigue en el mismo nivel
-            y lo vuelve a intentar cuando el progreso llegue otra vez a 100.
+            Resultado del desafio de etapa de un juego del area (E2-11), o null si la sesion no lo traia. Si `passed`,
+            el juego paso al primer nivel de la etapa siguiente; el area pasa de etapa (y gana la insignia de `stage`)
+            cuando pasan todos sus juegos jugados. Si no, el juego sigue en el mismo nivel y lo vuelve a intentar
+            cuando su progreso llegue otra vez a 100.
           properties:
             stage:
               type: integer
               minimum: 1
               description: Etapa que se intento cerrar.
+            passed:
+              type: boolean
+
+    GameResult:
+      type: object
+      required: [exerciseCode, category, itemsCompleted, accuracy, difficultyLevelBefore, difficultyLevelAfter]
+      description: Nivel real de un juego antes y despues de la sesion (E2-22).
+      properties:
+        exerciseCode:
+          type: string
+        category:
+          type: string
+        itemsCompleted:
+          type: integer
+        accuracy:
+          type: number
+          minimum: 0
+          maximum: 1
+        difficultyLevelBefore:
+          type: integer
+          description: Nivel del juego con el que se jugo (en un desafio de etapa, el ultimo de su etapa).
+        difficultyLevelAfter:
+          type: integer
+        levelProgressBefore:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 100
+          description: >-
+            Puntos dentro del nivel antes de la sesion. Null en la evaluacion inicial y si se jugo en otro nivel que el
+            suyo (por ejemplo, por una propuesta del agente).
+        levelProgressAfter:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 100
+          description: Puntos dentro del nivel despues de la sesion. Null en las pruebas.
+        stageChallenge:
+          type: object
+          nullable: true
+          required: [stage, passed]
+          description: Resultado del desafio de etapa de este juego, o null si la sesion no lo traia.
+          properties:
+            stage:
+              type: integer
+              minimum: 1
             passed:
               type: boolean
 
@@ -2232,7 +2279,9 @@ components:
               level:
                 type: integer
                 minimum: 1
-                description: Nivel actual del área, el que se compara con `unlockLevel`.
+                description: >-
+                  Nivel actual del área, el que se compara con `unlockLevel`: el más bajo de sus juegos ya jugados
+                  (E2-22).
               games:
                 type: array
                 items:
@@ -2240,7 +2289,7 @@ components:
 
     UnlockGame:
       type: object
-      required: [exerciseCode, exerciseType, name, description, unlocked, trialAvailable]
+      required: [exerciseCode, exerciseType, name, description, unlocked, trialAvailable, level, plays]
       properties:
         exerciseCode:
           type: string
@@ -2271,6 +2320,15 @@ components:
         trialAvailable:
           type: boolean
           description: Si todavia puede probarlo una vez (esta bloqueado y no completo la prueba).
+        level:
+          type: integer
+          minimum: 1
+          description: >-
+            Nivel real del juego (E2-22): sube y baja solo con sus rondas. Si todavia no lo jugo, el nivel del area.
+        plays:
+          type: integer
+          minimum: 0
+          description: Rondas jugadas en evaluacion y entrenamiento (las pruebas no cuentan).
 
     Adaptation:
       type: object
@@ -2298,6 +2356,9 @@ components:
     SessionResult:
       type: object
       required: [sessionId, type, status, itemsTotal, itemsCompleted, correctCount, errorCount, accuracy, totalTimeMs, categories, adaptations]
+      description: >-
+        Desde E2-22 el nivel es real por juego: cada juego sube y baja con sus rondas (`games`) y el nivel del area
+        (`categories`, `adaptations`) es el mas bajo de sus juegos ya jugados.
       properties:
         sessionId:
           type: string
@@ -2328,6 +2389,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Adaptation'
+        games:
+          type: array
+          description: Nivel de cada juego de la sesion (E2-22). No viene en resultados anteriores.
+          items:
+            $ref: '#/components/schemas/GameResult'
         comparison:
           type: object
           nullable: true

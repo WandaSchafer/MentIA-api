@@ -27,6 +27,7 @@ import com.mentia.gamification.domain.UnlockSource;
 import com.mentia.gamification.domain.UserUnlock;
 import com.mentia.gamification.dto.UnlocksResponse;
 import com.mentia.performance.PerformanceService;
+import com.mentia.performance.dto.GameLevel;
 import com.mentia.profile.ProfileService;
 import com.mentia.session.PlayableExercisesQuery;
 import com.mentia.session.TrialSessionService;
@@ -94,8 +95,10 @@ public class UnlockService implements PlayableExercisesQuery {
         Map<UUID, Integer> levels = levels(userId);
         Map<UUID, UserUnlock> unlocked = sync(userId, byExercise, levels);
         boolean hideColorGames = profileService.colorPreferences(userId).hideColorGames();
+        Map<UUID, GameLevel> gameLevels = performanceService.gameLevels(userId);
         List<UnlocksResponse.Area> areas = new ArrayList<>();
         for (CategoryRef category : catalogService.activeMvpCategories()) {
+            int areaLevel = levels.getOrDefault(category.id(), engine.levelMin());
             List<UnlocksResponse.Game> games = new ArrayList<>();
             for (ExerciseDefinition exercise : catalogService.activeExercises(category.code())) {
                 if (hideColorGames && exercise.colorDependent()) {
@@ -103,15 +106,16 @@ public class UnlockService implements PlayableExercisesQuery {
                 }
                 UnlockRule rule = byExercise.get(exercise.id());
                 UserUnlock unlock = unlocked.get(exercise.id());
+                GameLevel game = gameLevels.get(exercise.id());
                 boolean isUnlocked = rule == null || unlock != null;
                 games.add(new UnlocksResponse.Game(exercise.code(), exercise.type(), exercise.name(),
                         exercise.instructions(), isUnlocked,
                         rule != null ? rule.getMinLevel() : null, unlock != null ? unlock.getSource() : null,
                         unlock != null ? unlock.getUnlockedAt() : null,
-                        !isUnlocked && !trialSessions.hasCompletedTrial(userId, exercise.id())));
+                        !isUnlocked && !trialSessions.hasCompletedTrial(userId, exercise.id()),
+                        game != null ? game.level() : areaLevel, game != null ? game.plays() : 0));
             }
-            areas.add(new UnlocksResponse.Area(category.code(),
-                    levels.getOrDefault(category.id(), engine.levelMin()), games));
+            areas.add(new UnlocksResponse.Area(category.code(), areaLevel, games));
         }
         return new UnlocksResponse(areas);
     }

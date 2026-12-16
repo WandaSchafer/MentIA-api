@@ -19,7 +19,8 @@ import com.mentia.support.IntegrationTest;
 @TestPropertySource(properties = "mentia.modifiers.enabled=false")
 class UntimedResponseTimeIntegrationTest extends IntegrationTest {
 
-    private static final String AREA = "MEMORIA_VISUAL";
+    /** Un juego sin tiempo para responder; desde E2-22 el nivel es de cada juego. */
+    private static final String GAME = "VISUAL_RECOGNITION";
 
     @Autowired
     ApiClient api;
@@ -30,7 +31,7 @@ class UntimedResponseTimeIntegrationTest extends IntegrationTest {
     @Test
     void responderBienPeroMuchoMasLentoQueDeCostumbreSumaMenos() throws Exception {
         ApiClient.User user = prepared();
-        JsonNode area = category(play(user, 1.0, 3000));
+        JsonNode area = game(play(user, 1.0, 3000));
         int items = area.get("itemsCompleted").asInt();
         assertThat(area.get("difficultyLevelAfter").asInt()).isEqualTo(5);
         assertThat(area.get("levelProgressAfter").asInt()).isEqualTo(10 + 10 * items);
@@ -39,7 +40,7 @@ class UntimedResponseTimeIntegrationTest extends IntegrationTest {
     @Test
     void conMargenCuentaComoATiempo() throws Exception {
         ApiClient.User user = prepared();
-        JsonNode area = category(play(user, 1.0, 1400));
+        JsonNode area = game(play(user, 1.0, 1400));
         int items = area.get("itemsCompleted").asInt();
         assertThat(area.get("levelProgressAfter").asInt()).isEqualTo(Math.min(100, 10 + 25 * items));
     }
@@ -56,7 +57,7 @@ class UntimedResponseTimeIntegrationTest extends IntegrationTest {
 
     private JsonNode play(ApiClient.User user, double accuracy, int responseTimeMs) throws Exception {
         JsonNode session = api.json(api.perform(user, post("/api/v1/sessions").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"durationMinutes\": 5, \"category\": \"" + AREA + "\"}"))
+                        .content("{\"durationMinutes\": 5, \"exerciseCode\": \"" + GAME + "\"}"))
                 .andExpect(status().isCreated()));
         String id = session.get("id").asText();
         api.perform(user, post("/api/v1/sessions/{id}/start", id)).andExpect(status().isOk());
@@ -69,12 +70,12 @@ class UntimedResponseTimeIntegrationTest extends IntegrationTest {
                 .andExpect(matchesContract()));
     }
 
-    private static JsonNode category(JsonNode result) {
-        for (JsonNode category : result.get("categories")) {
-            if (category.get("category").asText().equals(AREA)) {
-                return category;
+    private static JsonNode game(JsonNode result) {
+        for (JsonNode game : result.get("games")) {
+            if (game.get("exerciseCode").asText().equals(GAME)) {
+                return game;
             }
         }
-        throw new AssertionError(AREA);
+        throw new AssertionError(GAME);
     }
 }
