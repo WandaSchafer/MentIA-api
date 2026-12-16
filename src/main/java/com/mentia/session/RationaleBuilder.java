@@ -87,10 +87,9 @@ final class RationaleBuilder {
     }
 
     /** Motivo del desafío de etapa (E2-11). */
-    static void addStageChallenge(List<Map<String, Object>> rationale, String categoryCode, String categoryName) {
-        String name = categoryName != null ? categoryName.toLowerCase(Locale.ROOT) : categoryCode;
-        rationale.add(entry(STAGE_CHALLENGE, categoryCode, "Llegaste al final de la etapa en " + name
-                + ". Hoy esos juegos vienen un nivel más arriba: si te va bien, pasás a la etapa siguiente."));
+    static void addStageChallenge(List<Map<String, Object>> rationale, String categoryCode, String gameName) {
+        rationale.add(entry(STAGE_CHALLENGE, categoryCode, "Llegaste al final de la etapa en " + gameName
+                + ". Hoy ese juego viene un nivel más arriba: si te va bien, pasa a la etapa siguiente."));
     }
 
     /**

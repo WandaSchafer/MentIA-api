@@ -71,6 +71,9 @@ class PerformanceServiceTest {
     @Mock
     AuthService authService;
 
+    @Mock
+    GameLevelStore gameLevelStore;
+
     PerformanceService service;
 
     @BeforeEach
@@ -81,7 +84,7 @@ class PerformanceServiceTest {
         service = new PerformanceService(repository, policy, catalogService, ENGINE, ADAPTATION, clock,
                 new PaceService(paceRepository, PACE, new PaceCalibrator(PACE), clock), stageService,
                 badgeStore, new StageChallengeRules(new StageChallengeProperties(true, 0.8, 75), ENGINE, ADAPTATION),
-                authService);
+                authService, gameLevelStore);
     }
 
     @Test

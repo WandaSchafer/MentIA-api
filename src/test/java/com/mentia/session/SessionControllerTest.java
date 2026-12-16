@@ -174,7 +174,9 @@ class SessionControllerTest extends WebLayerTest {
         given(lifecycleService.complete(USER, SESSION)).willReturn(new SessionResultResponse(SESSION,
                 SessionType.INITIAL_ASSESSMENT, SessionStatus.COMPLETED, 6, 6, 5, 1, 0.83, 9000L,
                 List.of(new CategoryResult("ATENCION", 2, 0.9, 1100, 3, 5, 75, 50, 1.0, 1.1, null)),
-                List.of(Adaptation.between("ATENCION", 3, 5)), null, null,
+                List.of(Adaptation.between("ATENCION", 3, 5)),
+                List.of(new SessionResultResponse.GameResult("STROOP", "ATENCION", 2, 0.9, 3, 5, null, 50, null)),
+                null, null,
                 new SessionResultResponse.Feedback("Listo, ya sabemos por dónde arrancar en cada área.",
                         SessionResultResponse.FeedbackKind.ASSESSMENT, SessionResultResponse.FeedbackSource.RULES)));
 
@@ -182,6 +184,7 @@ class SessionControllerTest extends WebLayerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.categories[0].difficultyLevelAfter").value(5))
                 .andExpect(jsonPath("$.adaptations[0].direction").value("UP"))
+                .andExpect(jsonPath("$.games[0].exerciseCode").value("STROOP"))
                 .andExpect(jsonPath("$.feedback.source").value("RULES"))
                 .andExpect(matchesContract());
     }

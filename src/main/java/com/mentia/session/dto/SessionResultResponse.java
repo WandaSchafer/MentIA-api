@@ -22,18 +22,19 @@ public record SessionResultResponse(
         long totalTimeMs,
         List<CategoryResult> categories,
         List<Adaptation> adaptations,
+        List<GameResult> games,
         Comparison comparison,
         Rewards gamification,
         Feedback feedback) {
 
     public SessionResultResponse withGamification(Rewards rewards) {
         return new SessionResultResponse(sessionId, type, status, itemsTotal, itemsCompleted, correctCount, errorCount,
-                accuracy, totalTimeMs, categories, adaptations, comparison, rewards, feedback);
+                accuracy, totalTimeMs, categories, adaptations, games, comparison, rewards, feedback);
     }
 
     public SessionResultResponse withFeedback(Feedback line) {
         return new SessionResultResponse(sessionId, type, status, itemsTotal, itemsCompleted, correctCount, errorCount,
-                accuracy, totalTimeMs, categories, adaptations, comparison, gamification, line);
+                accuracy, totalTimeMs, categories, adaptations, games, comparison, gamification, line);
     }
 
     /**
@@ -56,7 +57,24 @@ public record SessionResultResponse(
             StageChallenge stageChallenge) {
     }
 
-    /** {@code stage}: la etapa que se intentó cerrar. Si {@code passed}, el área pasó a la siguiente con su insignia. */
+    /**
+     * Nivel real de cada juego de la sesión (E2-22): cada juego sube o baja solo con sus rondas, y el área toma el
+     * más bajo de sus juegos. {@code levelProgressBefore}: null si el juego se jugó en otro nivel que el suyo (propuesta
+     * del agente) o en la evaluación inicial. {@code stageChallenge}: si este juego traía el desafío de etapa.
+     */
+    public record GameResult(
+            String exerciseCode,
+            String category,
+            int itemsCompleted,
+            double accuracy,
+            int difficultyLevelBefore,
+            int difficultyLevelAfter,
+            Integer levelProgressBefore,
+            Integer levelProgressAfter,
+            StageChallenge stageChallenge) {
+    }
+
+    /** {@code stage}: la etapa que se intentó cerrar. Si {@code passed}, el juego pasó a la etapa siguiente; el área pasa (con su insignia) cuando pasan todos sus juegos. */
     public record StageChallenge(int stage, boolean passed) {
     }
 

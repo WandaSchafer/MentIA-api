@@ -95,6 +95,6 @@ class FeedbackComposerTest {
     private static SessionResultResponse result(SessionType type, double accuracy, int errors,
             List<CategoryResult> categories, Comparison comparison) {
         return new SessionResultResponse(UUID.randomUUID(), type, SessionStatus.COMPLETED, 6, 6, 6 - errors, errors,
-                accuracy, 6000, categories, List.of(), comparison, null, null);
+                accuracy, 6000, categories, List.of(), List.of(), comparison, null, null);
     }
 }

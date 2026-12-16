@@ -97,7 +97,7 @@ class AgentSessionPlanner {
     /** Lo que la generación ya calculó para esta sesión. */
     record Inputs(UUID userId, boolean supervised, int budgetSeconds, Map<UUID, PerformanceSnapshot> performance,
             Map<UUID, Double> pace, Map<String, UUID> categoryIdByCode, Map<String, ExerciseDefinition> allowedGames,
-            String palette) {
+            Map<UUID, Integer> gameLevels, String palette) {
     }
 
     Decision plan(Inputs in) {
@@ -146,7 +146,7 @@ class AgentSessionPlanner {
         if (!result.accepted()) {
             return fallback(pending, Status.REJECTED, result.rejection());
         }
-        List<PlannedItem> items = items(in, result);
+        List<PlannedItem> items = items(in, result, levelsNow);
         if (items.isEmpty()) {
             return fallback(pending, Status.REJECTED, "Ningún juego de la propuesta entra en el tiempo de la sesión.");
         }
@@ -186,14 +186,24 @@ class AgentSessionPlanner {
                 selection.maxItems());
     }
 
-    /** Ítems en el orden propuesto, con el nivel y el ritmo revisados. Deja afuera los que no entran en el tiempo. */
-    private List<PlannedItem> items(Inputs in, ProposalValidator.Result result) {
+    /**
+     * Ítems en el orden propuesto, con el nivel y el ritmo revisados. El paso de nivel que pasó la revisión es por área
+     * y se aplica al nivel real de cada juego (E2-22); un juego en el último nivel de su etapa no sube (lo pasa el
+     * desafío), salvo para el supervisado. Deja afuera los que no entran en el tiempo.
+     */
+    private List<PlannedItem> items(Inputs in, ProposalValidator.Result result, Map<String, Integer> levelsNow) {
         List<PlannedItem> items = new ArrayList<>();
         int used = 0;
         for (String code : result.games()) {
             ExerciseDefinition exercise = in.allowedGames().get(code);
             UUID categoryId = exercise.categoryId();
-            int level = result.levels().get(exercise.categoryCode());
+            int areaLevel = levelsNow.getOrDefault(exercise.categoryCode(), result.levels().get(exercise.categoryCode()));
+            int step = result.levels().get(exercise.categoryCode()) - areaLevel;
+            int gameLevel = in.gameLevels().getOrDefault(exercise.id(), areaLevel);
+            if (step > 0 && !in.supervised() && challengeRules.enabled() && challengeRules.atStageEnd(gameLevel)) {
+                step = 0;
+            }
+            int level = Math.max(1, gameLevel + step);
             double pace = result.pace().getOrDefault(exercise.categoryCode(),
                     paceService.multiplier(in.pace(), categoryId));
             LevelDefinition definition = PaceScaler.apply(catalogService.level(exercise.id(), level), pace);

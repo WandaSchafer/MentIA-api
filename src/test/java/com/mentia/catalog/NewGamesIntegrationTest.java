@@ -97,7 +97,8 @@ class NewGamesIntegrationTest extends IntegrationTest {
         JsonNode item = search.get("items").get(0);
         assertThat(item.get("exerciseType").asText()).isEqualTo("SYMBOL_SEARCH");
         assertThat(item.at("/content/target").isTextual()).isTrue();
-        assertThat(item.at("/params/targets").asInt()).isEqualTo(6);
+        // Nivel 6: base 3 + 5 pasos.
+        assertThat(item.at("/params/targets").asInt()).isEqualTo(8);
 
         JsonNode pairs = api.json(create(user, "MEMORY_PAIRS").andExpect(status().isCreated()));
         assertThat(pairs.at("/items/0/content/symbols").size()).isGreaterThanOrEqualTo(12);

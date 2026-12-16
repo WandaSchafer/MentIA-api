@@ -4,9 +4,13 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntFunction;
 
@@ -23,6 +27,8 @@ import com.mentia.engine.EngineProperties;
 import com.mentia.engine.StageChallengeRules;
 import com.mentia.performance.domain.PerformanceProfile;
 import com.mentia.performance.dto.CategoryOutcome;
+import com.mentia.performance.dto.GameLevel;
+import com.mentia.performance.dto.GameOutcome;
 import com.mentia.performance.dto.PerformanceProfileResponse;
 import com.mentia.performance.dto.PerformanceSnapshot;
 
@@ -44,11 +50,13 @@ public class PerformanceService {
     private final StageBadgeStore badgeStore;
     private final StageChallengeRules challengeRules;
     private final AuthService authService;
+    private final GameLevelStore gameLevels;
 
     public PerformanceService(PerformanceRepository repository, InitialLevelPolicy initialLevelPolicy,
             CatalogService catalogService, EngineProperties engine, AdaptationProperties adaptation, Clock clock,
             PaceService paceService, StageService stageService, StageBadgeStore badgeStore,
-            StageChallengeRules challengeRules, AuthService authService) {
+            StageChallengeRules challengeRules, AuthService authService, GameLevelStore gameLevels) {
+        this.gameLevels = gameLevels;
         this.badgeStore = badgeStore;
         this.challengeRules = challengeRules;
         this.authService = authService;
@@ -76,6 +84,8 @@ public class PerformanceService {
             double accuracy = accuracies.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
             int level = initialLevelPolicy.levelFor(accuracy);
             setStartingPoint(userId, categoryId, initialLevelPolicy.scoreFor(accuracy), level, accuracies.size(), now);
+            // Si repite la evaluación, los juegos que ya jugó vuelven al nivel del área (E2-22).
+            gameLevels.resetCategory(userId, categoryId, level, adaptation.levelProgress().start(), now);
             levels.put(categoryId, level);
         });
         return levels;
@@ -111,6 +121,81 @@ public class PerformanceService {
         });
     }
 
+    /** Nivel real de los juegos que la persona ya jugó (E2-22), por juego. */
+    @Transactional(readOnly = true)
+    public Map<UUID, GameLevel> gameLevels(UUID userId) {
+        return gameLevels.byExercise(userId);
+    }
+
+    /**
+     * Guarda el nivel y el progreso con los que sigue cada juego y suma sus rondas (E2-22), sin tocar el área. Lo usa
+     * la evaluación inicial, que fija el nivel del área por su cuenta.
+     */
+    @Transactional
+    public void saveGames(UUID userId, Map<UUID, GameOutcome> outcomes) {
+        Instant now = Instant.now(clock);
+        outcomes.forEach((exerciseId, outcome) -> gameLevels.save(userId, exerciseId, outcome.categoryId(),
+                engine.clamp(outcome.newLevel()), outcome.newProgress(), outcome.rounds(), now));
+    }
+
+    /**
+     * Cierra una sesión de entrenamiento con nivel real por juego (E2-22): guarda cada juego y recalcula sus áreas.
+     * El nivel del área es el más bajo de sus juegos activos ya jugados, con el progreso de ese juego; el score sigue
+     * siendo la media móvil del área ({@link #recordSession}). Si el área pasa el último nivel de una etapa, gana la
+     * insignia de esa etapa ({@code awardBadges}; nunca el supervisado).
+     *
+     * @param accuracies precisiones de la sesión por área
+     * @return cómo quedó cada área que se jugó
+     */
+    @Transactional
+    public Map<UUID, AreaChange> recordGames(UUID userId, Map<UUID, GameOutcome> outcomes,
+            Map<UUID, List<Double>> accuracies, boolean awardBadges) {
+        Map<UUID, PerformanceSnapshot> before = current(userId);
+        saveGames(userId, outcomes);
+        Map<UUID, GameLevel> games = gameLevels.byExercise(userId);
+        Instant now = Instant.now(clock);
+        Map<UUID, CategoryOutcome> areaOutcomes = new LinkedHashMap<>();
+        Map<UUID, AreaChange> changes = new LinkedHashMap<>();
+        accuracies.forEach((categoryId, list) -> {
+            if (list.isEmpty()) {
+                return;
+            }
+            PerformanceSnapshot snapshot = before.get(categoryId);
+            Set<UUID> active = activeExerciseIds(categoryId);
+            Optional<GameLevel> lowest = games.values().stream()
+                    .filter(g -> g.categoryId().equals(categoryId) && active.contains(g.exerciseId()))
+                    .min(Comparator.comparingInt(GameLevel::level).thenComparingInt(GameLevel::levelProgress));
+            int level = lowest.map(GameLevel::level)
+                    .orElse(snapshot != null ? snapshot.level() : engine.initialLevel());
+            int progress = lowest.map(GameLevel::levelProgress)
+                    .orElse(snapshot != null ? snapshot.levelProgress() : adaptation.levelProgress().start());
+            areaOutcomes.put(categoryId, new CategoryOutcome(list, level, progress));
+            int levelBefore = snapshot != null ? snapshot.level() : level;
+            changes.put(categoryId, new AreaChange(levelBefore, level,
+                    snapshot != null ? snapshot.levelProgress() : null, progress));
+            if (awardBadges) {
+                for (int l = levelBefore; l < level; l++) {
+                    if (challengeRules.atStageEnd(l)) {
+                        badgeStore.award(userId, categoryId, engine.stage(l), now);
+                    }
+                }
+            }
+        });
+        recordSession(userId, areaOutcomes);
+        return changes;
+    }
+
+    /** Nivel y progreso de un área antes y después de una sesión. {@code progressBefore}: null si no tenía perfil. */
+    public record AreaChange(int levelBefore, int levelAfter, Integer progressBefore, int progressAfter) {
+    }
+
+    private Set<UUID> activeExerciseIds(UUID categoryId) {
+        Set<UUID> ids = new HashSet<>();
+        catalogService.activeExercises(catalogService.categoryCode(categoryId))
+                .forEach(e -> ids.add(e.id()));
+        return ids;
+    }
+
     /** Score, nivel y progreso actuales por categoría. */
     @Transactional(readOnly = true)
     public Map<UUID, PerformanceSnapshot> current(UUID userId) {
@@ -130,6 +215,11 @@ public class PerformanceService {
         IntFunction<StageResponse> stages = stageService.resolver();
         Map<UUID, List<Integer>> badges = badgeStore.byCategory(userId);
         boolean supervised = authService.isSupervised(userId);
+        // El desafío de etapa es por juego (E2-22): el área lo tiene listo si alguno de sus juegos lo tiene.
+        Set<UUID> challengeReady = new HashSet<>();
+        gameLevels.byExercise(userId).values().stream()
+                .filter(g -> challengeRules.ready(g.level(), g.levelProgress()))
+                .forEach(g -> challengeReady.add(g.categoryId()));
         List<PerformanceProfileResponse.Entry> entries = new ArrayList<>();
         for (CategoryRef category : catalogService.activeCategoryRefs()) {
             PerformanceSnapshot snapshot = current.get(category.id());
@@ -139,21 +229,11 @@ public class PerformanceService {
                         Math.round(snapshot.score() * 10) / 10.0, snapshot.level(), stage.number(), stage.name(),
                         stage.visualKey(), snapshot.levelProgress(), paceService.multiplier(pace, category.id()),
                         snapshot.updatedAt(),
-                        !supervised && challengeRules.ready(snapshot.level(), snapshot.levelProgress()),
+                        !supervised && challengeReady.contains(category.id()),
                         badges.getOrDefault(category.id(), List.of())));
             }
         }
         return new PerformanceProfileResponse(entries);
-    }
-
-    /**
-     * Insignia de la etapa que la persona cerró en un área al pasar el desafío de etapa (E2-11).
-     *
-     * @return true si es nueva
-     */
-    @Transactional
-    public boolean awardStageBadge(UUID userId, UUID categoryId, int stage) {
-        return badgeStore.award(userId, categoryId, stage, Instant.now(clock));
     }
 
     /** Si el usuario ya tiene un punto de partida (evaluación completada o salteada por un admin). */
