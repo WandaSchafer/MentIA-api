@@ -192,7 +192,7 @@ Agregar un `type` nuevo (por ejemplo, un juego de memoria asociativa) no es solo
 
 ## Juegos sumados en E2-20
 
-Acordados con el front el 15/12/2026. Se desbloquean en el nivel 6 de su área y sus niveles salen solo de la curva (no tienen filas en `exercise_levels`). Quedan con `active = false` hasta que el front tenga las tres mecánicas.
+Acordados con el front el 15/12/2026. Se desbloquean en el nivel 6 de su área y sus niveles salen solo de la curva (no tienen filas en `exercise_levels`). Quedaron con `active = false` hasta que el front tuvo las tres mecánicas y se encendieron con `V37__activate_new_games.sql` (16/12/2026).
 
 | Juego | Área | `params` | `content` | `metrics` y `accuracy` |
 | --- | --- | --- | --- | --- |
