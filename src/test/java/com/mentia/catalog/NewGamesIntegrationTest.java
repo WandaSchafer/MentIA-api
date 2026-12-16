@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -36,16 +35,11 @@ class NewGamesIntegrationTest extends IntegrationTest {
     @Autowired
     ExerciseRepository exercises;
 
-    @AfterEach
-    void deactivate() {
-        jdbc.update("UPDATE exercises SET active = FALSE WHERE code IN ('MEMORY_PAIRS', 'SYMBOL_SEARCH', 'SPEED_MATCH')");
-    }
-
     @Test
-    void quedanCargadosPeroApagadosHastaQueElFrontLosTenga() {
+    void estanEncendidosConSusVariantes() {
         for (String code : NEW_GAMES) {
             Exercise exercise = exercises.findByCode(code).orElseThrow();
-            assertThat(exercise.isActive()).as(code).isFalse();
+            assertThat(exercise.isActive()).as(code).isTrue();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM exercise_variants WHERE exercise_id = ? AND active",
                     Integer.class, exercise.getId())).as(code).isEqualTo(3);
         }
@@ -70,8 +64,7 @@ class NewGamesIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void activadosSeDesbloqueanEnElNivel6YSeJueganDesdeLaBiblioteca() throws Exception {
-        jdbc.update("UPDATE exercises SET active = TRUE WHERE code IN ('MEMORY_PAIRS', 'SYMBOL_SEARCH', 'SPEED_MATCH')");
+    void seDesbloqueanEnElNivel6YSeJueganDesdeLaBiblioteca() throws Exception {
         ApiClient.User user = api.skipAssessment(api.newUser());
         jdbc.update("UPDATE performance_profiles SET level = 5 WHERE user_id = ?", user.id());
         create(user, "SYMBOL_SEARCH").andExpect(status().isConflict());
