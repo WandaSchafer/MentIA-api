@@ -57,7 +57,7 @@ Cada ejercicio necesita los niveles **1 a 10**. La forma de `params` depende del
 | `ODD_ONE_OUT` | `items`, `similarity` (0 a 1), `timeLimitMs` |
 | `STROOP` | `trials`, `incongruentRatio`, `responseLimitMs` |
 | `REVERSE_SEQUENCE` | `sequenceLength`, `itemDisplayMs` |
-| `N_BACK` | `n`, `trials`, `matchRatio`, `stimulusMs` |
+| `N_BACK` | `n`, `trials`, `matchRatio`, `stimulusMs`, `matchBy` (`item` o `category`), `help` (botón de ayuda) |
 | `AUDITORY_SEQUENCE` | `sequenceLength`, `itemIntervalMs` |
 
 Además de `params`, cada nivel lleva:
@@ -199,3 +199,18 @@ Acordados con el front el 15/12/2026. Se desbloquean en el nivel 6 de su área y
 | `MEMORY_PAIRS` (Pares) | Memoria visual | `pairs` (3, +1 cada 2 niveles, máx. 12), `flipMs` (1200, −50, mín. 500). Sin tiempo para responder: cuenta el tiempo típico de la persona (E2-19) | `symbols`, al menos 12 | `{pairs, turns, mismatches}`; `accuracy = pairs / turns` |
 | `SYMBOL_SEARCH` (Buscar el símbolo) | Atención | `gridSize` (4, +1 cada 3, máx. 8), `targets` (3, +1, máx. 15), `timeLimitMs` (20000, −500, mín. 8000). Tiempo objetivo 12000 ms, −300, mín. 5000 | `target` (el objetivo) y `symbols` (solo distractores) | `{hits, misses, falseAlarms}`; `accuracy = max(0, (hits − falseAlarms) / targets)` |
 | `SPEED_MATCH` (¿Igual al anterior?) | Memoria de trabajo | `trials` (20, +1, máx. 40; solo los comparables, el front muestra `trials + 1`), `stimulusMs` (2000, −75, mín. 700), `matchRatio` 0.4. Tiempo objetivo 1300 ms, −40, mín. 600 | `symbols`, 4 a 6 | `{hits, misses, falseAlarms, correctRejections}`; `accuracy = (hits + correctRejections) / trials` |
+
+## Escala por público y tramos (E2-23, E2-24)
+
+Un juego puede tener dos curvas en `exercise_level_curves`: `GENERAL` (todos) y `SUPERVISED` (solo el supervisado). Sin curva `SUPERVISED`, el supervisado usa la general. Las variantes con `audience` son propias de ese público: si un juego las tiene, ese público juega solo con esas; si no, con las que tienen `audience` nulo.
+
+Cualquier valor de la curva puede ir por tramos de niveles:
+
+```json
+"matchBy":    {"tiers": [{"from": 1, "value": "item"}, {"from": 6, "value": "category"}]},
+"stimulusMs": {"tiers": [{"from": 1, "value": {"base": 2500, "step": -175, "min": 1800}},
+                         {"from": 6, "value": {"base": 2500, "step": -120, "min": 1800}}]}
+```
+
+El primer tramo empieza en el nivel 1. Un `value` constante puede ser número, texto o booleano; un `value` con `base` se calcula contando los niveles desde el primero del tramo.
+

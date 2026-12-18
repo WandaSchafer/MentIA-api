@@ -94,10 +94,11 @@ class CatalogSeedIntegrationTest extends IntegrationTest {
 
     @Test
     void cadaEjercicioTieneNivelesDel1Al10ConParametros() {
-        // Los juegos de E2-20 en adelante no tienen filas: sus niveles salen solo de la curva.
+        // Los juegos de E2-20 en adelante no tienen filas: sus niveles salen solo de la curva. El N-Back tampoco
+        // desde E2-24, que cambió su escala.
         for (Exercise exercise : exercises.findAll()) {
             List<ExerciseLevel> exerciseLevels = levels.findByIdExerciseIdOrderByIdLevel(exercise.getId());
-            if (NEW_GAMES.contains(exercise.getCode())) {
+            if (NEW_GAMES.contains(exercise.getCode()) || exercise.getCode().equals("N_BACK")) {
                 assertThat(exerciseLevels).isEmpty();
                 assertThat(curves.findByExerciseIdAndAudience(exercise.getId(), "GENERAL")).as(exercise.getCode()).isPresent();
                 continue;
@@ -154,7 +155,12 @@ class CatalogSeedIntegrationTest extends IntegrationTest {
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT DISTINCT e.type FROM exercise_levels l JOIN exercises e ON e.id = l.exercise_id
                 WHERE l.target_response_ms IS NOT NULL""");
+        // El N-Back ya no tiene filas (E2-24): su tiempo objetivo sale de la curva general.
         assertThat(rows).extracting(r -> r.get("type"))
-                .containsExactlyInAnyOrder("ODD_ONE_OUT", "STROOP", "N_BACK");
+                .containsExactlyInAnyOrder("ODD_ONE_OUT", "STROOP");
+        assertThat(jdbc.queryForList("""
+                SELECT c.audience FROM exercise_level_curves c JOIN exercises e ON e.id = c.exercise_id
+                WHERE e.code = 'N_BACK' AND c.curve -> 'targetResponseMs' IS NOT NULL"""))
+                .extracting(r -> r.get("audience")).containsExactly("GENERAL");
     }
 }
