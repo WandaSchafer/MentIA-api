@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component;
 import com.mentia.ai.AgentProposalService;
 import com.mentia.ai.AgentProposalService.Pending;
 import com.mentia.ai.AgentProposalService.Status;
+import com.mentia.catalog.Audience;
 import com.mentia.catalog.CatalogService;
 import com.mentia.catalog.VariantSelector;
 import com.mentia.catalog.dto.ExerciseDefinition;
@@ -206,12 +207,14 @@ class AgentSessionPlanner {
             int level = Math.max(1, gameLevel + step);
             double pace = result.pace().getOrDefault(exercise.categoryCode(),
                     paceService.multiplier(in.pace(), categoryId));
-            LevelDefinition definition = PaceScaler.apply(catalogService.level(exercise.id(), level), pace);
+            LevelDefinition definition = PaceScaler.apply(catalogService.level(exercise.id(), level,
+                    Audience.of(in.supervised())), pace);
             if (!items.isEmpty() && used + definition.estimatedSeconds() > in.budgetSeconds()) {
                 continue;
             }
             used += definition.estimatedSeconds();
-            UUID variantId = variantSelector.pick(in.userId(), exercise.id(), level, in.palette()).id();
+            UUID variantId = variantSelector.pick(in.userId(), exercise.id(), level, in.palette(),
+                    Audience.of(in.supervised())).id();
             items.add(new PlannedItem(exercise.id(), variantId, categoryId, level, random.nextLong(),
                     definition.params(), definition.estimatedSeconds(), definition.targetResponseMs()));
         }

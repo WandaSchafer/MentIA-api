@@ -9,6 +9,8 @@ import java.util.random.RandomGenerator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.mentia.auth.AuthService;
+import com.mentia.catalog.Audience;
 import com.mentia.catalog.CatalogService;
 import com.mentia.catalog.dto.CategoryRef;
 import com.mentia.catalog.dto.ExerciseDefinition;
@@ -38,11 +40,13 @@ public class AssessmentService {
     private final EngineProperties engine;
     private final RandomGenerator random;
     private final ProfileService profileService;
+    private final AuthService authService;
 
     public AssessmentService(SessionService sessionService, CatalogService catalogService,
             PerformanceService performanceService, AssessmentProperties assessment, EngineProperties engine,
-            RandomGenerator random, ProfileService profileService) {
+            RandomGenerator random, ProfileService profileService, AuthService authService) {
         this.profileService = profileService;
+        this.authService = authService;
         this.sessionService = sessionService;
         this.catalogService = catalogService;
         this.performanceService = performanceService;
@@ -66,7 +70,8 @@ public class AssessmentService {
             }
         }
 
-        List<PlannedItem> items = plannedItems(profileService.colorPreferences(userId));
+        List<PlannedItem> items = plannedItems(profileService.colorPreferences(userId),
+                Audience.of(authService.isSupervised(userId)));
         int totalSeconds = items.stream().mapToInt(PlannedItem::estimatedSeconds).sum();
         int plannedMinutes = Math.max(1, (int) Math.ceil(totalSeconds / 60.0));
         SessionResponse session = sessionService.create(userId, SessionType.INITIAL_ASSESSMENT, plannedMinutes,
@@ -89,14 +94,14 @@ public class AssessmentService {
      * {@code exercises-per-category} ítems por categoría. Con {@code hideColorGames} se saltean los juegos de colores
      * y, si no alcanzan los que quedan, se repiten (con otra semilla) para que todas las áreas tengan los mismos ítems.
      */
-    private List<PlannedItem> plannedItems(ColorPreferences colors) {
+    private List<PlannedItem> plannedItems(ColorPreferences colors, Audience audience) {
         List<PlannedItem> items = new ArrayList<>();
         for (CategoryRef category : catalogService.activeMvpCategories()) {
             List<ExerciseDefinition> exercises = catalogService.activeExercises(category.code()).stream()
                     .filter(e -> !(colors.hideColorGames() && e.colorDependent()))
                     .toList();
             for (int i = 0; i < assessment.exercisesPerCategory() && !exercises.isEmpty(); i++) {
-                items.add(planned(exercises.get(i % exercises.size()), colors.paletteCode()));
+                items.add(planned(exercises.get(i % exercises.size()), colors.paletteCode(), audience));
             }
         }
         if (items.isEmpty()) {
@@ -105,15 +110,15 @@ public class AssessmentService {
         return items;
     }
 
-    private PlannedItem planned(ExerciseDefinition exercise, String palette) {
-        List<VariantDefinition> variants = catalogService.activeVariants(exercise.id());
+    private PlannedItem planned(ExerciseDefinition exercise, String palette, Audience audience) {
+        List<VariantDefinition> variants = catalogService.activeVariants(exercise.id(), audience);
         if (variants.isEmpty()) {
             throw new IllegalStateException("El ejercicio " + exercise.code() + " no tiene variantes activas");
         }
         // La primera variante apta para la paleta, para que la evaluación sea comparable entre repeticiones.
         VariantDefinition variant = variants.stream().filter(v -> v.suits(palette)).findFirst()
                 .orElse(variants.getFirst());
-        LevelDefinition level = catalogService.level(exercise.id(), engine.initialLevel());
+        LevelDefinition level = catalogService.level(exercise.id(), engine.initialLevel(), audience);
         return new PlannedItem(exercise.id(), variant.id(), exercise.categoryId(), level.level(),
                 random.nextLong(), level.params(), level.estimatedSeconds(), level.targetResponseMs());
     }

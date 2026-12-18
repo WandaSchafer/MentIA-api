@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -14,7 +16,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.mentia.catalog.domain.Category;
 import com.mentia.catalog.domain.Exercise;
+import com.mentia.catalog.domain.ExerciseLevel;
+import com.mentia.catalog.domain.ExerciseLevelCurve;
 import com.mentia.catalog.domain.ExerciseType;
+import com.mentia.catalog.domain.ExerciseVariant;
 import com.mentia.catalog.domain.Modality;
 import com.mentia.catalog.dto.CategoryResponse;
 import com.mentia.catalog.dto.ExerciseDefinition;
@@ -67,6 +72,78 @@ class CatalogServiceTest {
             assertThat(e.categoryCode()).isEqualTo("ATENCION");
             assertThat(e.modality()).isEqualTo(Modality.VISUAL);
         });
+    }
+
+    @Test
+    void elSupervisadoUsaSuCurvaSiElJuegoLaTiene() {
+        UUID id = UUID.randomUUID();
+        given(curveRepository.findByExerciseIdAndAudience(id, "SUPERVISED"))
+                .willReturn(Optional.of(curve(id, "SUPERVISED", 3)));
+
+        var level = service().level(id, 1, Audience.SUPERVISED);
+
+        assertThat(level.params()).containsEntry("gridSize", 3);
+    }
+
+    @Test
+    void sinCurvaPropiaElSupervisadoUsaLaGeneral() {
+        UUID id = UUID.randomUUID();
+        given(curveRepository.findByExerciseIdAndAudience(id, "SUPERVISED")).willReturn(Optional.empty());
+        given(levelRepository.findById(new ExerciseLevel.Key(id, (short) 2))).willReturn(Optional.empty());
+        given(curveRepository.findByExerciseIdAndAudience(id, "GENERAL"))
+                .willReturn(Optional.of(curve(id, "GENERAL", 4)));
+
+        assertThat(service().level(id, 2, Audience.SUPERVISED).params()).containsEntry("gridSize", 4);
+    }
+
+    @Test
+    void cadaPublicoJuegaConSusVariantesOConLasComunes() {
+        UUID id = UUID.randomUUID();
+        ExerciseVariant common = variant(id, "letras", null);
+        ExerciseVariant everyday = variant(id, "cotidianos", "SUPERVISED");
+        given(variantRepository.findByExerciseIdAndActiveTrueOrderByVariantKey(id))
+                .willReturn(List.of(common, everyday));
+
+        assertThat(service().activeVariants(id, Audience.SUPERVISED))
+                .extracting(v -> v.variantKey()).containsExactly("cotidianos");
+        assertThat(service().activeVariants(id, Audience.GENERAL))
+                .extracting(v -> v.variantKey()).containsExactly("letras");
+    }
+
+    @Test
+    void siSoloHayVariantesDeOtroPublicoSeUsanAntesQueQuedarseSinJuego() {
+        UUID id = UUID.randomUUID();
+        given(variantRepository.findByExerciseIdAndActiveTrueOrderByVariantKey(id))
+                .willReturn(List.of(variant(id, "cotidianos", "SUPERVISED")));
+
+        assertThat(service().activeVariants(id, Audience.GENERAL))
+                .extracting(v -> v.variantKey()).containsExactly("cotidianos");
+    }
+
+    private CatalogService service() {
+        return new CatalogService(categoryRepository, exerciseRepository, variantRepository, levelRepository,
+                curveRepository);
+    }
+
+    private static ExerciseLevelCurve curve(UUID exerciseId, String audience, int gridSize) {
+        ExerciseLevelCurve curve = instantiate(ExerciseLevelCurve.class);
+        ReflectionTestUtils.setField(curve, "exerciseId", exerciseId);
+        ReflectionTestUtils.setField(curve, "audience", audience);
+        ReflectionTestUtils.setField(curve, "curve", Map.of(
+                "params", Map.of("gridSize", Map.of("base", gridSize)),
+                "estimatedSeconds", Map.of("base", 60)));
+        return curve;
+    }
+
+    private static ExerciseVariant variant(UUID exerciseId, String key, String audience) {
+        ExerciseVariant variant = instantiate(ExerciseVariant.class);
+        ReflectionTestUtils.setField(variant, "id", UUID.randomUUID());
+        ReflectionTestUtils.setField(variant, "exerciseId", exerciseId);
+        ReflectionTestUtils.setField(variant, "variantKey", key);
+        ReflectionTestUtils.setField(variant, "content", Map.of("symbols", List.of("A")));
+        ReflectionTestUtils.setField(variant, "active", true);
+        ReflectionTestUtils.setField(variant, "audience", audience);
+        return variant;
     }
 
     static Category category(String code, String name, boolean mvp) {

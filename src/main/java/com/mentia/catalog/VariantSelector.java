@@ -14,9 +14,16 @@ public interface VariantSelector {
     String DEFAULT_PALETTE = "DEFAULT";
 
     default VariantDefinition pick(UUID userId, UUID exerciseId, int level) {
-        return pick(userId, exerciseId, level, DEFAULT_PALETTE);
+        return pick(userId, exerciseId, level, DEFAULT_PALETTE, Audience.GENERAL);
     }
 
-    /** Solo entre las variantes que sirven para la paleta de la persona (E2-13). */
-    VariantDefinition pick(UUID userId, UUID exerciseId, int level, String palette);
+    default VariantDefinition pick(UUID userId, UUID exerciseId, int level, String palette) {
+        return pick(userId, exerciseId, level, palette, Audience.GENERAL);
+    }
+
+    /**
+     * Solo entre las variantes que sirven para la paleta de la persona (E2-13) y para su público (E2-23). El público
+     * pesa más que la paleta: si ninguna sirve para las dos cosas, se prioriza el público.
+     */
+    VariantDefinition pick(UUID userId, UUID exerciseId, int level, String palette, Audience audience);
 }

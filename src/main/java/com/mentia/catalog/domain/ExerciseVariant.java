@@ -40,6 +40,9 @@ public class ExerciseVariant {
     @Column(name = "palettes")
     private List<String> palettes;
 
+    @Column(name = "audience")
+    private String audience;
+
     protected ExerciseVariant() {
     }
 
@@ -66,5 +69,10 @@ public class ExerciseVariant {
     /** Paletas para las que sirve (E2-13), o null si no depende del color. */
     public List<String> getPalettes() {
         return palettes;
+    }
+
+    /** Público de la variante (E2-23): GENERAL, SUPERVISED o null si es común a todos. */
+    public String getAudience() {
+        return audience;
     }
 }
