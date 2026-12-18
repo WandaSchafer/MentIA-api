@@ -71,7 +71,8 @@ class CatalogSeedIntegrationTest extends IntegrationTest {
     void filtraEjerciciosActivosPorCategoria() {
         assertThat(exercises.findActiveByCategoryCode("MEMORIA_TRABAJO"))
                 .extracting(Exercise::getType)
-                .containsExactlyInAnyOrder(ExerciseType.REVERSE_SEQUENCE, ExerciseType.N_BACK);
+                .containsExactlyInAnyOrder(ExerciseType.REVERSE_SEQUENCE, ExerciseType.N_BACK,
+                        ExerciseType.SPEED_MATCH);
         assertThat(exercises.findActiveByCategoryCode("MEMORIA_AUDITIVA")).isEmpty();
     }
 
@@ -87,7 +88,8 @@ class CatalogSeedIntegrationTest extends IntegrationTest {
         assertThat(exercises.findActiveByCategoryCode("ATENCION")).isEmpty();
         assertThat(exercises.findActiveWithInactiveCategory())
                 .extracting(Exercise::getType)
-                .containsExactlyInAnyOrder(ExerciseType.ODD_ONE_OUT, ExerciseType.STROOP);
+                .containsExactlyInAnyOrder(ExerciseType.ODD_ONE_OUT, ExerciseType.STROOP,
+                        ExerciseType.SYMBOL_SEARCH);
     }
 
     @Test
@@ -97,7 +99,7 @@ class CatalogSeedIntegrationTest extends IntegrationTest {
             List<ExerciseLevel> exerciseLevels = levels.findByIdExerciseIdOrderByIdLevel(exercise.getId());
             if (NEW_GAMES.contains(exercise.getCode())) {
                 assertThat(exerciseLevels).isEmpty();
-                assertThat(curves.findById(exercise.getId())).as(exercise.getCode()).isPresent();
+                assertThat(curves.findByExerciseIdAndAudience(exercise.getId(), "GENERAL")).as(exercise.getCode()).isPresent();
                 continue;
             }
             assertThat(exerciseLevels).extracting(ExerciseLevel::getLevel)
@@ -120,7 +122,7 @@ class CatalogSeedIntegrationTest extends IntegrationTest {
     @Test
     void laCurvaDeCadaEjercicioReproduceLosNiveles1A10() {
         for (Exercise exercise : exercises.findAll()) {
-            LevelCurve curve = LevelCurve.from(curves.findById(exercise.getId()).orElseThrow().getCurve());
+            LevelCurve curve = LevelCurve.from(curves.findByExerciseIdAndAudience(exercise.getId(), "GENERAL").orElseThrow().getCurve());
             for (ExerciseLevel row : levels.findByIdExerciseIdOrderByIdLevel(exercise.getId())) {
                 LevelDefinition fromCurve = curve.at(row.getLevel());
                 String where = exercise.getCode() + " nivel " + row.getLevel();

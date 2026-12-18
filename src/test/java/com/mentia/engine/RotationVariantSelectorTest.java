@@ -14,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.mentia.catalog.Audience;
 import com.mentia.catalog.CatalogService;
 import com.mentia.catalog.dto.VariantDefinition;
 import com.mentia.session.SessionHistoryService;
@@ -37,7 +38,7 @@ class RotationVariantSelectorTest {
     void noRepiteLaVarianteDeLaSesionAnterior() {
         VariantDefinition last = variant("letras");
         VariantDefinition other = variant("figuras");
-        given(catalogService.activeVariants(EXERCISE)).willReturn(List.of(last, other));
+        given(catalogService.activeVariants(EXERCISE, Audience.GENERAL)).willReturn(List.of(last, other));
         given(historyService.recentUsage(USER, 5)).willReturn(new RecentUsage(Map.of(), Map.of(last.id(), 1)));
 
         RotationVariantSelector selector = new RotationVariantSelector(catalogService, historyService,
@@ -50,7 +51,7 @@ class RotationVariantSelectorTest {
 
     @Test
     void unEjercicioSinVariantesActivasEsUnErrorDeContenido() {
-        given(catalogService.activeVariants(EXERCISE)).willReturn(List.of());
+        given(catalogService.activeVariants(EXERCISE, Audience.GENERAL)).willReturn(List.of());
 
         RotationVariantSelector selector = new RotationVariantSelector(catalogService, historyService,
                 new RotationPolicy(PROPERTIES, new Random()), PROPERTIES);

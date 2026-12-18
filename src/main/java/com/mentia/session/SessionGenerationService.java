@@ -19,6 +19,7 @@ import com.mentia.auth.AuthService;
 import com.mentia.catalog.ModifierCatalog;
 import com.mentia.engine.ModifierPicker;
 import com.mentia.engine.ModifierProperties;
+import com.mentia.catalog.Audience;
 import com.mentia.catalog.CatalogService;
 import com.mentia.catalog.VariantSelector;
 import com.mentia.catalog.dto.CategoryRef;
@@ -208,7 +209,7 @@ public class SessionGenerationService {
                 }
                 gameLevel.put(exercise.id(), level);
                 // El ritmo escala los tiempos del nivel sin cambiar su dificultad (E2-05).
-                LevelDefinition definition = PaceScaler.apply(catalogService.level(exercise.id(), level),
+                LevelDefinition definition = PaceScaler.apply(catalogService.level(exercise.id(), level, Audience.of(supervised)),
                         paceService.multiplier(pace, ref.id()));
                 levelByExercise.put(exercise.id(), definition);
                 allowedGames.put(exercise.code(), exercise);
@@ -243,7 +244,8 @@ public class SessionGenerationService {
         for (Choice choice : choices) {
             int level = gameLevel.get(choice.exerciseId());
             LevelDefinition definition = levelByExercise.get(choice.exerciseId());
-            UUID variantId = variantSelector.pick(userId, choice.exerciseId(), level, colors.paletteCode()).id();
+            UUID variantId = variantSelector.pick(userId, choice.exerciseId(), level, colors.paletteCode(),
+                    Audience.of(supervised)).id();
             items.add(new PlannedItem(choice.exerciseId(), variantId, choice.categoryId(), level, random.nextLong(),
                     definition.params(), definition.estimatedSeconds(), definition.targetResponseMs()));
             itemsByCategory.merge(codeByCategory.get(choice.categoryId()), 1, Integer::sum);

@@ -8,6 +8,8 @@ import java.util.random.RandomGenerator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.mentia.auth.AuthService;
+import com.mentia.catalog.Audience;
 import com.mentia.catalog.CatalogService;
 import com.mentia.catalog.VariantSelector;
 import com.mentia.catalog.dto.ExerciseDefinition;
@@ -34,11 +36,13 @@ public class TrialSessionService {
     private final PaceService paceService;
     private final RandomGenerator random;
     private final ProfileService profileService;
+    private final AuthService authService;
 
     public TrialSessionService(SessionService sessionService, SessionRepository repository,
             CatalogService catalogService, VariantSelector variantSelector, PaceService paceService,
-            RandomGenerator random, ProfileService profileService) {
+            RandomGenerator random, ProfileService profileService, AuthService authService) {
         this.profileService = profileService;
+        this.authService = authService;
         this.sessionService = sessionService;
         this.repository = repository;
         this.catalogService = catalogService;
@@ -67,9 +71,10 @@ public class TrialSessionService {
             sessionService.abandonOpen(userId, SessionType.TRIAL);
         }
         double pace = paceService.multiplier(paceService.multipliers(userId), exercise.categoryId());
-        LevelDefinition definition = PaceScaler.apply(catalogService.level(exercise.id(), level), pace);
+        Audience audience = Audience.of(authService.isSupervised(userId));
+        LevelDefinition definition = PaceScaler.apply(catalogService.level(exercise.id(), level, audience), pace);
         UUID variantId = variantSelector.pick(userId, exercise.id(), level,
-                profileService.colorPreferences(userId).paletteCode()).id();
+                profileService.colorPreferences(userId).paletteCode(), audience).id();
         PlannedItem item = new PlannedItem(exercise.id(), variantId, exercise.categoryId(), level, random.nextLong(),
                 definition.params(), definition.estimatedSeconds(), definition.targetResponseMs());
         int minutes = Math.max(1, (int) Math.ceil(definition.estimatedSeconds() / 60.0));

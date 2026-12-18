@@ -71,6 +71,21 @@ public class CatalogService {
                 .toList();
     }
 
+    /**
+     * Variantes activas para un público (E2-23). Si el juego tiene variantes propias de ese público, solo esas (el
+     * supervisado juega con objetos cotidianos en vez de símbolos abstractos); si no, las que no tienen público. Si
+     * tampoco hay, todas, antes que dejar a la persona sin juego.
+     */
+    public List<VariantDefinition> activeVariants(UUID exerciseId, Audience audience) {
+        List<VariantDefinition> all = activeVariants(exerciseId);
+        List<VariantDefinition> own = all.stream().filter(v -> v.audience() == audience).toList();
+        if (!own.isEmpty()) {
+            return own;
+        }
+        List<VariantDefinition> shared = all.stream().filter(v -> v.audience() == null).toList();
+        return shared.isEmpty() ? all : shared;
+    }
+
     /** Categorías activas del MVP, en el mismo orden que {@link #activeCategories()}. */
     public List<CategoryRef> activeMvpCategories() {
         return categoryRepository.findByActiveTrueOrderByMvpDescNameAsc().stream()
@@ -105,18 +120,30 @@ public class CatalogService {
                 .orElseThrow(() -> new IllegalStateException("Categoría inexistente: " + categoryId));
     }
 
-    /**
-     * Parámetros de un ejercicio en un nivel, sin tope (E2-04). Una fila de {@code exercise_levels} manda sobre la
-     * curva, así un nivel se puede ajustar a mano; si no hay fila, se calcula con la curva del ejercicio.
-     */
+    /** Parámetros de un ejercicio en un nivel para el público general. */
     public LevelDefinition level(UUID exerciseId, int level) {
+        return level(exerciseId, level, Audience.GENERAL);
+    }
+
+    /**
+     * Parámetros de un ejercicio en un nivel, sin tope (E2-04), para un público (E2-23). Si el juego tiene curva
+     * propia para ese público, se usa esa. Si no, como siempre: una fila de {@code exercise_levels} manda sobre la
+     * curva general, así un nivel se puede ajustar a mano; si no hay fila, se calcula con la curva general.
+     */
+    public LevelDefinition level(UUID exerciseId, int level, Audience audience) {
+        if (audience != Audience.GENERAL) {
+            var own = curveRepository.findByExerciseIdAndAudience(exerciseId, audience.name());
+            if (own.isPresent()) {
+                return LevelCurve.from(own.get().getCurve()).at(level);
+            }
+        }
         if (level >= 1 && level <= Short.MAX_VALUE) {
             var row = levelRepository.findById(new ExerciseLevel.Key(exerciseId, (short) level));
             if (row.isPresent()) {
                 return LevelDefinition.from(row.get());
             }
         }
-        return curveRepository.findById(exerciseId)
+        return curveRepository.findByExerciseIdAndAudience(exerciseId, Audience.GENERAL.name())
                 .map(curve -> LevelCurve.from(curve.getCurve()).at(level))
                 .orElseThrow(() -> new IllegalStateException(
                         "El ejercicio " + exerciseId + " no tiene definido el nivel " + level + " ni una curva"));

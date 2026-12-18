@@ -26,6 +26,7 @@ import com.mentia.ai.AgentSummary;
 import com.mentia.ai.SessionAgent;
 import com.mentia.attempt.AttemptService;
 import com.mentia.auth.AuthService;
+import com.mentia.catalog.Audience;
 import com.mentia.catalog.CatalogService;
 import com.mentia.catalog.dto.CategoryRef;
 import com.mentia.catalog.dto.ExerciseDefinition;
@@ -180,7 +181,7 @@ class AgentProposalTrigger {
                 AttemptService.GameStats game = stats.get(exercise.id());
                 games.add(new AgentSummary.Game(exercise.code(), category.code(), played.contains(exercise.id()),
                         game != null ? game.attempts() : 0, game != null ? round(game.avgAccuracy()) : null,
-                        game != null ? game.avgResponseMs() : null, referenceMs(userId, exercise, level, areaPace),
+                        game != null ? game.avgResponseMs() : null, referenceMs(userId, exercise, level, areaPace, supervised),
                         game != null ? game.errors() : Map.of()));
             }
         }
@@ -191,8 +192,10 @@ class AgentProposalTrigger {
     }
 
     /** Tiempo objetivo del juego con el ritmo del área o, en los juegos sin tiempo, el tiempo típico de la persona. */
-    private Integer referenceMs(UUID userId, ExerciseDefinition exercise, int level, double pace) {
-        LevelDefinition definition = PaceScaler.apply(catalogService.level(exercise.id(), level), pace);
+    private Integer referenceMs(UUID userId, ExerciseDefinition exercise, int level, double pace,
+            boolean supervised) {
+        LevelDefinition definition = PaceScaler.apply(
+                catalogService.level(exercise.id(), level, Audience.of(supervised)), pace);
         if (definition.targetResponseMs() != null) {
             return definition.targetResponseMs();
         }

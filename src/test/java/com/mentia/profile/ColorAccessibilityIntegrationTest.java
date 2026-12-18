@@ -84,8 +84,8 @@ class ColorAccessibilityIntegrationTest extends IntegrationTest {
                 attention.add(item.get("exerciseCode").asText());
             }
         });
-        // El área sigue con la misma cantidad de ítems: se repite el otro juego.
-        assertThat(attention).containsExactly("ODD_ONE_OUT", "ODD_ONE_OUT");
+        // El área sigue con la misma cantidad de ítems, con los otros juegos (desde E2-20 hay más de uno).
+        assertThat(attention).hasSize(2).doesNotContain("STROOP");
 
         JsonNode unlocks = api.json(api.perform(user, get("/api/v1/unlocks")).andExpect(status().isOk()));
         unlocks.get("categories").forEach(area -> area.get("games").forEach(game ->

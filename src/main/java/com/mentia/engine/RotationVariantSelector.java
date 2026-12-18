@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
+import com.mentia.catalog.Audience;
 import com.mentia.catalog.CatalogService;
 import com.mentia.catalog.VariantSelector;
 import com.mentia.catalog.dto.VariantDefinition;
@@ -31,8 +32,8 @@ public class RotationVariantSelector implements VariantSelector {
     }
 
     @Override
-    public VariantDefinition pick(UUID userId, UUID exerciseId, int level, String palette) {
-        List<VariantDefinition> all = catalogService.activeVariants(exerciseId);
+    public VariantDefinition pick(UUID userId, UUID exerciseId, int level, String palette, Audience audience) {
+        List<VariantDefinition> all = catalogService.activeVariants(exerciseId, audience);
         if (all.isEmpty()) {
             // Un ejercicio activo sin variantes activas es un error de contenido, no del usuario.
             throw new IllegalStateException("El ejercicio " + exerciseId + " no tiene variantes activas");
