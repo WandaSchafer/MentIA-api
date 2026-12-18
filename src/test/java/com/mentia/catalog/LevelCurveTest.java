@@ -3,6 +3,7 @@ package com.mentia.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -70,5 +71,39 @@ class LevelCurveTest {
         assertThatThrownBy(() -> LevelCurve.from(Map.of("params", Map.of("x", Map.of("step", 1)),
                 "estimatedSeconds", Map.of("base", 1)))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> CURVE.at(0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void losTramosEncendenReglasEnUnNivelFijoYCuentanDesdeSuInicio() {
+        LevelCurve curve = LevelCurve.from(Map.of(
+                "params", Map.of(
+                        "matchBy", Map.of("tiers", List.of(Map.of("from", 1, "value", "item"),
+                                Map.of("from", 6, "value", "category"))),
+                        "help", Map.of("tiers", List.of(Map.of("from", 1, "value", false),
+                                Map.of("from", 13, "value", true))),
+                        "stimulusMs", Map.of("tiers", List.of(
+                                Map.of("from", 1, "value", Map.of("base", 2500, "step", -175, "min", 1800)),
+                                Map.of("from", 6, "value", Map.of("base", 2500, "step", -120))))),
+                "estimatedSeconds", Map.of("tiers", List.of(Map.of("from", 1, "value", 60)))));
+
+        assertThat(curve.at(1).params()).containsEntry("matchBy", "item").containsEntry("help", false)
+                .containsEntry("stimulusMs", 2500);
+        assertThat(curve.at(5).params()).containsEntry("stimulusMs", 1800);
+        assertThat(curve.at(6).params()).containsEntry("matchBy", "category").containsEntry("stimulusMs", 2500);
+        assertThat(curve.at(7).params()).containsEntry("stimulusMs", 2380);
+        assertThat(curve.at(40).params()).containsEntry("help", true);
+        assertThat(curve.at(40).estimatedSeconds()).isEqualTo(60);
+    }
+
+    @Test
+    void rechazaTramosMalArmados() {
+        assertThatThrownBy(() -> LevelCurve.from(Map.of("params", Map.of("x", Map.of("tiers",
+                List.of(Map.of("from", 3, "value", 1)))), "estimatedSeconds", Map.of("base", 1))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LevelCurve.from(Map.of("params", Map.of("x", Map.of("tiers", List.of())),
+                "estimatedSeconds", Map.of("base", 1)))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LevelCurve.from(Map.of("params", Map.of(),
+                "estimatedSeconds", Map.of("tiers", List.of(Map.of("from", 1, "value", "mucho")))))
+                .at(1)).isInstanceOf(IllegalArgumentException.class);
     }
 }
